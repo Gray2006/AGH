@@ -1,4 +1,4 @@
-# AGH 状态交接（v5.2.0，2026-12-02）
+# AGH 状态交接（v5.3.0，2026-12-02）
 
 > 新会话先读这个文件，再读 `README.md` 的「版本与兼容」与 `memory/agh.md`。
 
@@ -9,7 +9,7 @@
 
 ## 当前版本
 
-- v5.2.0，`595 passed + 1 skipped`（NATS 在 CI 跑），ruff 干净，mypy 71 文件零错误
+- v5.3.0，`608 passed + 1 skipped + 3 xfailed`（NATS 在 CI 跑），ruff 干净，mypy 72 文件零错误
 - 仓库 <https://github.com/Gray2006/AGH>，CI 双版本绿
 - 依赖：pydantic v2、numpy、jsonschema、cryptography；Python 3.12+
 - 自动异常检查（v3.5.0）：`agh/anomaly.py` 四条统计规则，报告出「自动发现」
@@ -23,15 +23,20 @@
   见 `docs/gestalt-hive-ablation.md` 与 `docs/gestalt-multiview-litreview.md`
 - **抽词修复（v5.1.0）**：`extract_items` 抽不出项（gc-07 0/4 → 30/30），
   修好后 ρ 才可识别。见 `docs/gestalt-hive-extraction-fix.md`
-- **视角可学（v5.2.0）**：`agh/hive_learning.py`；k=2 留一法 +0.1038；
-  题库扩到 32 道，`readiness.ready=True`；hive vs sc5 +0.0851（p=0.0082，
-  Holm 校正后不显著）。见 `docs/gestalt-hive-learning.md`
+- **视角可学（v5.2.0）**：`agh/hive_learning.py`；k=2 留一法 +0.1038。
+  题库扩到 32 道。**此版数字随后被 v5.3 推翻**（v1 题库失效）。见 `docs/gestalt-hive-learning.md`
+- **题库换代 + 链图（v5.3.0）**：发现 v1 题库泄题——关键项就是高频词，
+  纯频次基线 0.4757 = greedy、随机基线 0.4535。v5.0 以来「多视角有效」结论作废。
+  新建 `CASES_V2`（噪声词重复 10+ 次，关键项各出现 1 次）。
+  v2 上 greedy/sc5/vote 全 0，hive5 0.1020、**hive6 0.3937**；
+  格式塔五格集体归零、链视角 0.7685。学习首次产生压倒性增益（k=1 +0.6250）。
+  见 `docs/gestalt-hive-v2-cases.md` 与 `docs/gestalt-hive-case-invalidity.md`
 
 ## 能跑什么
 
 ```bash
 pip install -e ".[dev]"
-python -m pytest                    # 595 passed, 1 skipped
+python -m pytest                    # 608 passed, 1 skipped, 3 xfailed
 python -m agh hive --case gc-02      # 格式塔蜂巢链路：单题逐格读法
 python -m agh hive --compare --union --per-frame   # 四类臂对照实验（零 token）
 python -m agh hive --compare --votes               # 加上多数投票 / 全票基线
