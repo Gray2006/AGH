@@ -287,7 +287,15 @@ def cmd_hive(args: argparse.Namespace) -> int:
     """跑一条格式塔蜂巢思维链，或按三组基线做对照实验。"""
     from .hive import FRAMES, HiveConfig, run_hive_chain
     from .hive_cases import CASES, by_id
-    from .hive_experiment import hive_arm, plain_arm, run_hive_experiment, single_arm, union_arm
+    from .hive_experiment import (
+        hive_arm,
+        plain_arm,
+        run_hive_experiment,
+        single_arm,
+        unanimous_arm,
+        union_arm,
+        vote_arm,
+    )
     from .hive_rule import MechanicalWorker
 
     cfg = HiveConfig(max_rounds=args.rounds)
@@ -297,11 +305,22 @@ def cmd_hive(args: argparse.Namespace) -> int:
         arms = [plain_arm("plain", worker, repeats=1), hive_arm("hive", worker)]
         if args.union:
             arms.insert(1, union_arm("union", worker))
+        if args.votes:
+            arms.insert(1, unanimous_arm("unanimous", worker))
+            arms.insert(1, vote_arm("vote", worker))
         if args.per_frame:
             for frame in FRAMES:
                 arms.insert(1, single_arm(f"only-{frame.name}", worker, frame, repeats=1))
         report = run_hive_experiment(arms, list(CASES), baseline="plain")
         payload = report.as_dict()
+    elif args.ablate:
+        from .hive_ablation import run_frame_ablation
+
+        payload = run_frame_ablation(list(CASES), max_rounds=args.rounds).as_dict()
+    elif args.ready:
+        from .hive_rigor import readiness_check
+
+        payload = readiness_check(list(CASES)).as_dict()
     else:
         case = by_id(args.case) if args.case else CASES[0]
         run_dir = Path(args.out)
@@ -386,7 +405,10 @@ def build_parser() -> argparse.ArgumentParser:
     hive.add_argument("--json", type=Path, default=None, help="把报告写到这个文件")
     hive.add_argument("--compare", action="store_true", help="跑蜂巢 vs 基线对照实验")
     hive.add_argument("--union", action="store_true", help="对照里加上纯并集基线")
+    hive.add_argument("--votes", action="store_true", help="对照里加上多数投票与全票基线")
     hive.add_argument("--per-frame", action="store_true", help="对照里加上每个单视角基线")
+    hive.add_argument("--ablate", action="store_true", help="跑视角消融：换视角/换名/打乱/同视角复制")
+    hive.add_argument("--ready", action="store_true", help="体检：误差相关 ρ、有效视角数、阻塞项")
     hive.set_defaults(func=cmd_hive)
 
     evolve_cmd = sub.add_parser("evolve", help="档案式自我迭代（受限基因组）")

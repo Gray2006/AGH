@@ -2,6 +2,47 @@
 
 格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本遵循 [SemVer](https://semver.org/lang/zh-CN/)。
 
+## [5.0.0] - 2026-12-02
+
+视角消融 + 两条硬前提检查。结论不好看，但必须写下来：
+**蜂巢赢在「多视角 + 筛」，不赢在「格式塔这五个名字」**；而且这个结论的两条前提
+（视角独立、题库有区分度）目前都没兑现。
+
+### Added
+
+- `agh/hive_ablation.py`：视角消融。四类变体——换整套视角（非格式塔）、
+  同视角复制、只换名字、只打乱策略；另有多样性梯度（1/2/5 种策略）
+- `agh/hive_rigor.py`：调研驱动的两条检查——视角误差相关 ρ 与有效视角数 K_eff、
+  matched-compute 阶梯、`readiness_check()` 体检
+- `agh/hive_experiment.py`：新增 `vote_arm`（多数投票）与 `unanimous_arm`（全票）基线
+- `Frame.mode`：把「计算策略」与「人类可读的原则名」拆开，否则换视角消融无法成立
+- 五种非格式塔策略：sentence / first-mention / rarest / longest / quote
+- `docs/gestalt-hive-ablation.md`：消融全文；`docs/gestalt-multiview-litreview.md`：文献调研
+- 24 项新测试（消融 9 + rigor 15）
+
+### Findings
+
+- **换掉整套视角不掉分**：abstraction 0.5458 vs gestalt 0.5292，−0.0166，p=0.62
+- **名字完全没用**：gestalt 与换名版逐位相同（规则格子只认 mode，不读提示文本）
+- **多样性是真变量**：五视角 0.5292 vs 同视角复制 0.3897，+0.1395，p<0.0001
+- **多样性是连续的**：5 种 0.5292 > 2 种共五份 0.4188 > 1 种 0.3897
+- **多数投票是错的聚合器**：过半 0.2156、全票 0.0547，均低于只读一次 0.4818。
+  这解释旧实验：v3.x 不只输在分片，也输在投票式合并
+- **ρ 无法估计**：机械格子全错，错误向量为常量，相关系数无定义
+
+### Fixed
+
+- `_phi` 对常量向量曾返回 0，伪造出「ρ=0、K_eff=5、视角完全独立」的假结论。
+  现在返回 `None`，并把「无法估计」列为阻塞项
+- `k_effective(1, ρ)` 除零
+
+### Notes
+
+- 553 passed + 1 skipped；ruff 干净；mypy 67 文件零错误
+- `readiness.ready = False`，阻塞项：题库 8 道（门槛 30）、ρ 无法估计
+- **在这两条兑现前，本项目任何「蜂巢有效」的说法都不成立**
+- 未做：接真模型、扩题库
+
 ## [4.0.0] - 2026-12-02
 
 项目拉回 AGI 架构：主线从「可验证审计层」改回**格式塔蜂巢思维链路**，治理层降为证据底座。

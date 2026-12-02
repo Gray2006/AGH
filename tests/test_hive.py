@@ -480,3 +480,101 @@ def test_reading_schema_shape() -> None:
     schema = reading_schema()
     assert schema["required"] == ["figure", "closure"]
     assert schema["additionalProperties"] is False
+
+
+# --------------------------------------------------------------------------
+# 视角消融
+# --------------------------------------------------------------------------
+
+
+def test_every_frame_declares_a_mode() -> None:
+    from agh.hive import ABSTRACTION_FRAMES
+
+    for frame in (*FRAMES, *ABSTRACTION_FRAMES):
+        assert frame.mode
+    assert len({f.mode for f in FRAMES}) == 5
+
+
+def test_abstraction_frames_use_different_modes_than_gestalt() -> None:
+    """两套视角集必须真的不同，否则「换视角」消融就是假的。"""
+    from agh.hive import ABSTRACTION_FRAMES
+
+    gestalt_modes = {f.mode for f in FRAMES}
+    abstraction_modes = {f.mode for f in ABSTRACTION_FRAMES}
+    assert not (gestalt_modes & abstraction_modes), "abstraction 复用了格式塔的计算策略，换视角消融测不出东西"
+
+
+def test_rule_worker_dispatches_on_mode_not_principle() -> None:
+    """规则格子只认 mode：改名不该改变输出，这是消融可成立的前提。"""
+    from agh.hive_rule import MechanicalWorker
+
+    worker = MechanicalWorker()
+    case = CASES[0]
+    original = FRAMES[0]
+    renamed = Frame(
+        name="whatever",
+        principle="完全不同的名字",
+        figure_hint="完全不同的提示",
+        ground_hint="",
+        question="",
+        mode=original.mode,
+    )
+    a = worker.read(case.material, original)
+    b = worker.read(case.material, renamed)
+    assert a.figure == b.figure
+    assert a.ground == b.ground
+
+
+def test_shuffled_modes_permutes_but_keeps_names() -> None:
+    from agh.hive_ablation import shuffled_modes
+
+    shuffled = shuffled_modes(FRAMES)
+    assert [f.name for f in shuffled] == [f.name for f in FRAMES]
+    assert [f.mode for f in shuffled] != [f.mode for f in FRAMES]
+    assert {f.mode for f in shuffled} == {f.mode for f in FRAMES}
+
+
+def test_relabel_keeps_strategy_but_changes_wording() -> None:
+    from agh.hive_ablation import relabeled
+
+    relabelled = relabeled(FRAMES)
+    assert [f.mode for f in relabelled] == [f.mode for f in FRAMES]
+    assert [f.principle for f in relabelled] != [f.principle for f in FRAMES]
+
+
+def test_homogeneous_replicates_one_frame() -> None:
+    from agh.hive_ablation import homogeneous
+
+    copies = homogeneous(FRAMES)
+    assert len(copies) == len(FRAMES)
+    assert len({f.mode for f in copies}) == 1
+
+
+def test_frame_ablation_reports_layered_verdicts() -> None:
+    from agh.hive_ablation import run_frame_ablation
+
+    result = run_frame_ablation(list(CASES), resamples=1_000)
+    verdicts = result.verdicts
+    assert set(verdicts) == {"换视角", "多样性", "提示文本"}
+    # 规则格子不读文本，这两臂必然同分——这是结论，不是巧合
+    assert result.means["gestalt"] == result.means["gestalt-relabeled"]
+
+
+def test_diversity_gradient_is_monotone_on_mechanical_cases() -> None:
+    """不同策略数越多分越高：多样性是连续起作用的，不是某个妙手。"""
+    from agh.hive_ablation import run_frame_ablation
+
+    result = run_frame_ablation(list(CASES), variants=_mix_variants_for_test(), resamples=500)
+    means = result.means
+    assert means["mix-1x5"] < means["mix-2x5"] < means["mix-5"]
+
+
+def _mix_variants_for_test():
+    from agh.hive import FRAMES as F
+    from agh.hive_ablation import AblationArm, homogeneous
+
+    return [
+        AblationArm("mix-5", F),
+        AblationArm("mix-2x5", (F[0], F[0], F[0], F[3], F[3])),
+        AblationArm("mix-1x5", homogeneous(F)),
+    ]

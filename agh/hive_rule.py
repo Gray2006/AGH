@@ -14,6 +14,7 @@
 
 from __future__ import annotations
 
+import itertools
 import re
 from dataclasses import dataclass
 
@@ -106,14 +107,26 @@ class MechanicalWorker:
 
     def read(self, material: str, frame: Frame) -> GestaltReading:
         sents, items = _item_sentences(material)
-        if frame.principle == "邻近":
+        # 按 frame.mode 分派，不看 principle 的名字——换一套视角集也能跑，
+        # 这正是「视角消融」能成立的前提。
+        if frame.mode == "proximity":
             chosen, ground = self._proximity(sents, items)
-        elif frame.principle == "相似":
+        elif frame.mode == "similarity":
             chosen, ground = self._similarity(material, items)
-        elif frame.principle == "连续":
+        elif frame.mode == "continuity":
             chosen, ground = self._continuity(sents, items)
-        elif frame.principle == "闭合":
+        elif frame.mode == "closure":
             chosen, ground = self._closure(sents, items)
+        elif frame.mode == "sentence":
+            chosen, ground = self._sentence_rank(sents, items)
+        elif frame.mode == "first-mention":
+            chosen, ground = self._first_mention(sents, items)
+        elif frame.mode == "rarest":
+            chosen, ground = self._rarest(material, items)
+        elif frame.mode == "longest":
+            chosen, ground = self._longest(sents, items)
+        elif frame.mode == "quote":
+            chosen, ground = self._quoted(material, items)
         else:
             chosen, ground = self._figure_ground(sents, items)
         gaps = self._gaps(sents, items)
@@ -127,7 +140,7 @@ class MechanicalWorker:
             ground=tuple(ground[: self.max_figure]),
             gaps=tuple(gaps[:4]),
             closure=min(1.0, max(0.0, closure)),
-            features=tuple(f"{a}-{b}" for a, b in zip(chosen, chosen[1:], strict=False)),
+            features=tuple(f"{a}-{b}" for a, b in itertools.pairwise(chosen)),
             summary=f"{frame.principle}视角：按字面密度挑 {len(chosen)} 项",
         )
 
@@ -154,7 +167,7 @@ class MechanicalWorker:
             ground=tuple(ground[: self.max_figure]),
             gaps=tuple(gaps[:4]),
             closure=min(1.0, len(chosen) / denom),
-            features=tuple(f"{a}-{b}" for a, b in zip(chosen, chosen[1:], strict=False)),
+            features=tuple(f"{a}-{b}" for a, b in itertools.pairwise(chosen)),
             summary=f"无视角：按出现频次挑 {len(chosen)} 项",
         )
 
@@ -201,7 +214,7 @@ class MechanicalWorker:
 
     def _figure_ground(self, sents: list[str], items: list[str]) -> tuple[list[str], list[str]]:
         density = _density(sents, items)
-        weights: dict[str, float] = {i: 0.0 for i in items}
+        weights: dict[str, float] = dict.fromkeys(items, 0.0)
         for sent, count in density:
             for item in items:
                 if item in sent:
@@ -209,6 +222,48 @@ class MechanicalWorker:
         ranked = sorted(items, key=lambda i: -weights[i])
         half = max(1, len(ranked) // 2)
         return ranked[:half], ranked[half:]
+
+    # -- 非格式塔策略：给消融用，证明「换一套完全不同的挑法」会发生什么 ------
+
+    def _sentence_rank(self, sents: list[str], items: list[str]) -> tuple[list[str], list[str]]:
+        """按句首位置排：句子越靠前的项越当前景（文档结构视角）。"""
+        order: list[str] = []
+        for sent in sents:
+            for item in items:
+                if item in sent and item not in order:
+                    order.append(item)
+        half = max(1, len(order) // 2)
+        return order[:half], order[half:]
+
+    def _first_mention(self, sents: list[str], items: list[str]) -> tuple[list[str], list[str]]:
+        """严格按首次出现位置排，取前一半——最朴素的时序遍历。"""
+        material_order = sorted(items, key=lambda i: sents[0].find(i) if i in sents[0] else 10**6)
+        first: list[str] = []
+        for sent in sents:
+            for item in material_order:
+                if item in sent and item not in first:
+                    first.append(item)
+        half = max(1, len(first) // 2)
+        return first[:half], first[half:]
+
+    def _rarest(self, material: str, items: list[str]) -> tuple[list[str], list[str]]:
+        """最冷门的项当前景：出现次数越少越优先（反常视角）。"""
+        ranked = sorted(items, key=lambda i: (material.count(i), items.index(i)))
+        half = max(1, len(ranked) // 2)
+        return ranked[:half], ranked[half:]
+
+    def _longest(self, sents: list[str], items: list[str]) -> tuple[list[str], list[str]]:
+        """名字最长的项当前景（标识符长度视角）。"""
+        ranked = sorted(items, key=lambda i: (-len(i), items.index(i)))
+        half = max(1, len(ranked) // 2)
+        return ranked[:half], ranked[half:]
+
+    def _quoted(self, material: str, items: list[str]) -> tuple[list[str], list[str]]:
+        """带引号/反引号/括号的项当前景（被刻意标记的视角）。"""
+        marked = set(re.findall(r"[`\"「『(（]([A-Za-z_][A-Za-z0-9_.]{2,})", material))
+        chosen = [i for i in items if i in marked]
+        ground = [i for i in items if i not in chosen]
+        return (chosen or items[:1]), ground
 
     def _gaps(self, sents: list[str], items: list[str]) -> list[str]:
         """缺口语义太强，机械版只报「缺口句里出现、但不在主干里」的项，另加整句短语。"""

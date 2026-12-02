@@ -45,6 +45,10 @@ from .eventlog import EventLog, LogEntry, state_digest
 class Frame:
     """一次「怎么看」。变的是图形/背景指派，不是材料。
 
+    `mode` 是**计算策略**（格子实际怎么挑项），`principle` 是**人类可读的名字**。
+    两者分开，才能做「换一套视角看结论是否稳健」的消融：
+    换名字不动 mode → 测框架文本有没有用；换 mode → 测策略本身有没有用。
+
     figure_hint 会被 worker 当作「最先看什么」，ground_hint 当作「什么先退后」。
     两者都是弱提示——worker 仍可以看见提示之外的项，只是不那么优先。
     """
@@ -54,6 +58,8 @@ class Frame:
     figure_hint: str
     ground_hint: str
     question: str
+    mode: str = "figure-ground"
+    """计算策略：proximity / similarity / continuity / closure / figure-ground。"""
 
     def reframed(self, *, round_index: int, contested: Sequence[str], gaps: Sequence[str]) -> Frame:
         """把上一轮的冲突项与缺口写进图形指派，这一格下一轮就会先看它们。"""
@@ -68,6 +74,7 @@ class Frame:
             figure_hint=figure,
             ground_hint=self.ground_hint,
             question=self.question,
+            mode=self.mode,
         )
 
 
@@ -79,6 +86,7 @@ FRAMES: tuple[Frame, ...] = (
         figure_hint="总是一起出现、距离最近的项",
         ground_hint="零散出现、只提过一次的项",
         question="哪些项在材料里紧紧挨着，构成一组？",
+        mode="proximity",
     ),
     Frame(
         name="similarity",
@@ -86,6 +94,7 @@ FRAMES: tuple[Frame, ...] = (
         figure_hint="形态相同、命名规律相同的项",
         ground_hint="孤例，没有同类的项",
         question="哪些项属于同一个家族，以至于可以只看代表？",
+        mode="similarity",
     ),
     Frame(
         name="continuity",
@@ -93,6 +102,7 @@ FRAMES: tuple[Frame, ...] = (
         figure_hint="依赖、调用、先后关系里连成一条线的项",
         ground_hint="断头的、没有上下游的项",
         question="哪条链条是完整的，从哪里断掉？",
+        mode="continuity",
     ),
     Frame(
         name="closure",
@@ -100,6 +110,7 @@ FRAMES: tuple[Frame, ...] = (
         figure_hint="缺了一角的地方，形状不完整的地方",
         ground_hint="已经完整闭合、不需要再补的地方",
         question="这个整体还差哪一块才算闭合？",
+        mode="closure",
     ),
     Frame(
         name="figure-ground",
@@ -107,6 +118,7 @@ FRAMES: tuple[Frame, ...] = (
         figure_hint="真正的承担者：少了它整件事就塌",
         ground_hint="最显眼但换成别的也不影响的项",
         question="如果只能保留一项，哪一项是图形，哪些只是背景？",
+        mode="figure-ground",
     ),
 )
 
@@ -116,6 +128,54 @@ CLOSURE_FRAME = Frame(
     figure_hint="上一轮所有格子都没闭合的地方",
     ground_hint="已经被至少一格明确闭合的地方",
     question="只剩这些缺口，哪一个必须先补？",
+    mode="closure",
+)
+
+
+#: 消融用的**非格式塔**视角集：完全不同的挑项策略，不是把格式塔换个说法。
+#: 用来回答「是格式塔这套视角碰巧合适，还是『多视角 + 筛』这个机制本身有效」。
+#: 如果换掉视角集结论就翻，说明赢的是视角选择，不是架构。
+ABSTRACTION_FRAMES: tuple[Frame, ...] = (
+    Frame(
+        name="dataflow",
+        principle="数据流",
+        figure_hint="数据真正流经、被改写的项",
+        ground_hint="只被读取、不产生副作用的项",
+        question="数据从哪进、在哪被改、从哪出？",
+        mode="sentence",
+    ),
+    Frame(
+        name="controlflow",
+        principle="控制流",
+        figure_hint="决定走哪条分支的判断点",
+        ground_hint="分支内部重复的细节",
+        question="哪几个判断点决定整件事的走向？",
+        mode="first-mention",
+    ),
+    Frame(
+        name="errorflow",
+        principle="错误流",
+        figure_hint="失败、抛出、回退的出口",
+        ground_hint="正常路径上的顺利部分",
+        question="出错时会从哪走掉，有没有兜住？",
+        mode="rarest",
+    ),
+    Frame(
+        name="ownership",
+        principle="归属",
+        figure_hint="谁定义、谁负责的边界",
+        ground_hint="别处定义、这里只是用一下的项",
+        question="这些项分别归谁管，边界在哪？",
+        mode="longest",
+    ),
+    Frame(
+        name="cost",
+        principle="代价",
+        figure_hint="最贵、最慢、最容易失控的部分",
+        ground_hint="便宜、可重复、可以随便重试的部分",
+        question="整体里哪一块最贵，贵在哪？",
+        mode="quote",
+    ),
 )
 
 
@@ -262,7 +322,8 @@ def merge_readings(
 class HiveWorker(Protocol):
     """一个蜂巢格：拿到全量材料 + 一个视角，回一次读法。"""
 
-    name: str
+    @property
+    def name(self) -> str: ...
 
     def read(self, material: str, frame: Frame) -> GestaltReading: ...
 
@@ -570,6 +631,7 @@ def run_hive_chain(
 
 
 __all__ = [
+    "ABSTRACTION_FRAMES",
     "CLOSURE_FRAME",
     "FRAMES",
     "HIVE_INITIAL_STATE",

@@ -22,7 +22,6 @@ from .hive import (
     GestaltReading,
     HiveConfig,
     HiveWorker,
-    merge_readings,
     run_hive_chain,
 )
 
@@ -109,7 +108,25 @@ class HiveArm:
     """给了它就走「无视角朴素读法」分支，用它自带的 read_plain。"""
     union_only: bool = False
     """只取并集、不过格式塔合并：用来检验「合并规则」本身有没有额外价值。"""
+    vote_only: bool = False
+    """多数投票：逐项过半才算前景。反证文献里单独解释增益的那个因子。"""
+    unanimous_only: bool = False
+    """全票通过才算前景：投票的最严形式，用来测「筛得越狠越好，还是越温和越好」。"""
     cfg: HiveConfig = field(default_factory=HiveConfig)
+
+    def _votes(self, case: HiveCase) -> tuple[dict[str, int], dict[str, int], int]:
+        figure_votes: dict[str, int] = {}
+        gap_votes: dict[str, int] = {}
+        n = 0
+        for worker in self.workers:
+            for frame in self.frames:
+                reading = worker.read(case.material, frame)
+                n += 1
+                for item in set(reading.figure):
+                    figure_votes[item] = figure_votes.get(item, 0) + 1
+                for gap in set(reading.gaps):
+                    gap_votes[gap] = gap_votes.get(gap, 0) + 1
+        return figure_votes, gap_votes, n
 
     def run(self, case: HiveCase) -> CaseScore:
         if self.plain_worker is not None:
@@ -131,6 +148,15 @@ class HiveArm:
                 figs.extend(reading.figure)
                 gaps.extend(reading.gaps)
             score = score_reading(figs, gaps, case)
+        elif self.vote_only or self.unanimous_only:
+            figure_votes, gap_votes, n = self._votes(case)
+            if self.unanimous_only:
+                figure = [i for i, c in figure_votes.items() if c >= n]
+                gaps = [g for g, c in gap_votes.items() if c >= n]
+            else:
+                figure = [i for i, c in figure_votes.items() if c * 2 > n]
+                gaps = [g for g, c in gap_votes.items() if c * 2 > n]
+            score = score_reading(figure, gaps, case)
         elif self.union_only:
             figs = []
             gaps = []
@@ -276,6 +302,20 @@ def union_arm(name: str, worker: HiveWorker, frames: Sequence[Frame] = FRAMES) -
     return HiveArm(name=name, workers=[worker], frames=frames, union_only=True)
 
 
+def vote_arm(name: str, worker: HiveWorker, frames: Sequence[Frame] = FRAMES) -> HiveArm:
+    """多数投票基线：逐项过半才算前景。
+
+    反证文献（Choi et al. 2508.17536、元分析 2611.17610）里，
+    多数投票单独解释了几乎全部增益。不把它放进对照组，等于没有对照组。
+    """
+    return HiveArm(name=name, workers=[worker], frames=frames, vote_only=True)
+
+
+def unanimous_arm(name: str, worker: HiveWorker, frames: Sequence[Frame] = FRAMES) -> HiveArm:
+    """全票基线：所有视角都报才算前景。投票的最严形式。"""
+    return HiveArm(name=name, workers=[worker], frames=frames, unanimous_only=True)
+
+
 def plain_arm(name: str, worker: HiveWorker, *, repeats: int = 1) -> HiveArm:
     """构造无视角基线：同样的调用次数，但不给任何图形/背景提示。"""
     return HiveArm(name=name, workers=[worker], plain_worker=worker, repeats=repeats)
@@ -313,4 +353,6 @@ __all__ = [
     "run_hive_experiment",
     "score_reading",
     "single_arm",
+    "unanimous_arm",
+    "vote_arm",
 ]
