@@ -578,3 +578,23 @@ def _mix_variants_for_test():
         AblationArm("mix-2x5", (F[0], F[0], F[0], F[3], F[3])),
         AblationArm("mix-1x5", homogeneous(F)),
     ]
+
+
+def test_homogeneous_against_strongest_cell() -> None:
+    """同视角复制用的是 proximity（最弱），可能低估异质性。
+
+    换成最强的格子复制五份再比：差距不缩反扩（+0.1719 vs +0.1395），
+    说明多样性结论不是「挑了个弱格子当对照」造成的。
+    """
+    from agh.hive_ablation import AblationArm, homogeneous, run_frame_ablation
+
+    best = next(f for f in FRAMES if f.name == "similarity")
+    result = run_frame_ablation(
+        list(CASES),
+        variants=[
+            AblationArm("hetero", FRAMES),
+            AblationArm("homog-best", homogeneous((best,) * 5)),
+        ],
+        resamples=1000,
+    )
+    assert result.means["hetero"] > result.means["homog-best"]

@@ -61,14 +61,46 @@ def test_k_effective_is_monotone_decreasing_in_rho() -> None:
 # --------------------------------------------------------------------------
 
 
-def test_constant_vectors_yield_undefined_not_zero() -> None:
-    """全对或全错时相关系数无定义；报 0 会伪造「视角完全独立」。"""
-    report = frame_error_correlation(list(CASES))
+def test_binary_mode_reports_undefined_not_zero() -> None:
+    """二元判错时全对/全错让相关系数无定义；报 0 会伪造「视角完全独立」。"""
+    report = frame_error_correlation(list(CASES), binary=True)
     # 机械格子在每道题上都错 → 所有向量是常量 → ρ 无定义
     assert report.rho_mean is None
     assert report.k_eff is None
     assert report.n_undefined > 0
     assert "无法估计" in report.verdict
+
+
+def test_score_mode_gives_finite_rho() -> None:
+    """分数是连续量，不做二元化时 ρ 有定义，而且两种建模都报出来。"""
+    report = frame_error_correlation(list(CASES))
+    assert report.rho_mean is not None
+    assert report.rho_raw is not None
+    assert report.k_eff is not None
+
+
+def test_rho_not_identifiable_on_eight_cases() -> None:
+    """扣不扣难度均值给出相反结论 → 必须报「不可识别」，不许报单一答案。
+
+    这是本模块最重要的诚实性约束：8 题上 ρ 的估计量不是不变统计量，
+    硬报一个数就是在编。
+    """
+    report = frame_error_correlation(list(CASES))
+    assert report.identifiable is False
+    assert "不可识别" in report.verdict
+    # 两种建模确实给出相反判断
+    assert (report.k_eff or 0) >= 2.0
+    assert report.rho_raw is not None and report.rho_raw > 0.5
+
+
+def test_centering_removes_difficulty_confound() -> None:
+    """去难度均值会显著改变 ρ：说明不扣均值时测的主要是「题目难不难」。"""
+    from agh.hive_rigor import score_correlation
+
+    centered, _, _ = score_correlation(list(CASES), center=True)
+    raw, _, _ = score_correlation(list(CASES), center=False)
+    assert centered is not None and raw is not None
+    assert abs(raw - centered) > 0.3
 
 
 def test_correlation_reports_pairs_for_every_frame_combo() -> None:
@@ -114,16 +146,24 @@ def test_readiness_blocks_small_case_set() -> None:
     assert any("门槛 30" in b for b in report.blockers)
 
 
-def test_readiness_blocks_undefined_correlation() -> None:
+def test_readiness_blocks_unidentifiable_correlation() -> None:
     report = readiness_check(list(CASES))
-    assert any("ρ 无法估计" in b for b in report.blockers)
+    assert any("ρ 不可识别" in b for b in report.blockers)
 
 
-def test_readiness_serialises_with_none_fields() -> None:
+def test_readiness_serialises_with_both_rho_estimates() -> None:
     payload = readiness_check(list(CASES)).as_dict()
-    assert payload["correlation"]["rho_mean"] is None
-    assert payload["correlation"]["k_eff"] is None
+    corr = payload["correlation"]
+    assert corr["rho_mean"] is not None
+    assert corr["rho_raw"] is not None
+    assert corr["identifiable"] is False
     assert len(payload["ladder"]) == 4
+
+
+def test_k_effective_capped_at_k() -> None:
+    """负相关时公式会给 >K 的值；有效视角数不可能超过视角数。"""
+    assert k_effective(5, -0.2) <= 5.0
+    assert k_effective(5, -0.24) <= 5.0
 
 
 # --------------------------------------------------------------------------
