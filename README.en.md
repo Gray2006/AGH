@@ -2,32 +2,27 @@
 
 [English](README.en.md) · [简体中文](README.md) · [PyPI](https://pypi.org/project/agh-gestalt/) · MIT
 
-**Agent Gestalt Hierarchy** — a verifiable audit layer for multi-agent pipelines. Child submissions carry signed provenance; the parent verifies, books the budget, and appends to a hash-chained log. Afterwards you can verify, replay bit-exactly, and anchor externally. The evolution experiments live in [docs/research.en.md](docs/research.en.md) and are no longer the main story.
+**Agent Gestalt Hierarchy** — a gestalt hive thought chain. One act of whole-understanding is split into several constrained-perspective readings, merged by *conflict* and *non-closure* rather than by union, and the unclosed parts are written back into the next round. The governance layer (signatures, ledger, hash chain, bit-exact replay) is the evidence base underneath: after a run you can show what each cell saw, what the mother merged, and why the conclusion was drawn.
 
-> Status: M0 (v3.8.0). The default child is a **rule-based reconstructor**; LLM children and the LLM mutator are pluggable and already measured. Both the M0 pipeline and the LLM mutation path support bit-exact L1 replay.
+> Status: v4.0.0. The chain and the rule-based cells (zero tokens) are implemented and tested; **the gain on real models has not been measured yet**. Numbers and method: [docs/gestalt-hive.md](docs/gestalt-hive.md). Evidence and negative results: [docs/what-it-proves.md](docs/what-it-proves.md).
 
 ```
-Parent M0
-  │  skeleton + contract + budget reservation
+Material (full, not sharded)
+  │
+  ├─ cell 1 proximity  ├─ cell 2 similarity  ├─ cell 3 continuity
+  ├─ cell 4 closure    └─ cell 5 figure/ground
+  │     (each returns: figure / ground / gaps / closure; cells cannot see each other)
   ▼
-Parent P1 ──┬── child C1 faithful
-            ├── child C2 shallow / flat
-            └── child C3 dissent (flat features)
+Gestalt merge ── conflict (an item claimed as both figure and ground) · shared gaps · ambiguity
   │
   ▼
-Write gate ── signature · risk score · taint propagation (self-reported trust ignored)
+Termination ── gaps empty → converged; two rounds without reduction → stop
+  │
+  ▼ (only if not converged)
+reframe ── write conflicts and gaps into the next round's figure hints, add one closure-drill cell
   │
   ▼
-Arena ── hard filter → calibrated confidence → vertical consistency → coverage → diversity → dissent
-  │
-  ▼
-Pure-function arbitration (fixed seed) ── winner + contested flag
-  │
-  ▼
-Governance T0/T1/T2 ── auto-release / safe halt / human approval
-  │
-  ▼
-Budget settlement + hash-chained log + bit-exact L1 replay
+Hash-chained events + budget ledger + pure-function arbitration + bit-exact L1 replay
 ```
 
 ---
@@ -44,6 +39,25 @@ No API key, no code, no tokens. It runs three mock calls, flags one of them as w
 replays it, exports failure samples, and then shows how to wire in your own code.
 
 Output lands in `./agh-quickstart/`: `run.jsonl` (the audit log) and `failures.json`.
+
+## Hive chain: three readings compared
+
+```bash
+python -m agh hive --case gc-02 --rounds 3     # watch cell by cell, then the merge
+python -m agh hive --compare --union           # hive vs plain union vs no-perspective read
+```
+
+Zero tokens, mechanical cells. Shape score over 8 cases:
+
+| Arm | Shape score | What it is |
+|---|---|---|
+| Hive (conflict + shared-gap merge) | **0.5292** | |
+| Plain union (the old experiment's shape) | 0.4957 | all perspectives concatenated, unfiltered |
+| No-perspective read | 0.4818 | grab whatever is most salient |
+| Best single perspective | 0.3151 | one lens only |
+
+Merge rule vs plain union: +0.0335, CI [0.0109, 0.0642], p<0.0001 — **mechanistic evidence**.
+Hive vs no-perspective read: +0.0474, CI crosses zero, **not significant**; 8 cases is too few.
 
 ## Three lines to audit your own multi-agent pipeline
 

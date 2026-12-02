@@ -2,6 +2,46 @@
 
 格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本遵循 [SemVer](https://semver.org/lang/zh-CN/)。
 
+## [4.0.0] - 2026-12-02
+
+项目拉回 AGI 架构：主线从「可验证审计层」改回**格式塔蜂巢思维链路**，治理层降为证据底座。
+这不是措辞调整——新增了一条可跑的链路、一套对照实验、一批新数字和新负面结果。
+
+### Added
+
+- `agh/hive.py`：视角定义（五条格式塔原则）、读法、`merge_readings` 合并规则
+  （冲突 + 共缺口 + 多义判定）、链条 `run_hive_chain`、`hive_reducer`（L1 逐位重放）
+- `agh/hive_llm.py`：`LlmHiveWorker`，接任意 `complete(prompt) -> str`，
+  负责拼提示 / 抽 JSON / 校验形状；解析失败抛 `ReadingError`，不带走整条链
+- `agh/hive_rule.py`：`MechanicalWorker`，零 token 的字面格子，用来分离「机制」与「模型能力」
+- `agh/hive_cases.py`：8 道读法题 + 人工标注（key_items / open_gaps）
+- `agh/hive_experiment.py`：四类实验臂（单体单视角 / 无视角 / 纯并集 / 蜂巢），
+  配对 bootstrap + Holm 校正
+- `agh hive` 子命令：`--case` 看单题链路，`--compare --union --per-frame` 跑对照
+- `tests/test_hive.py`：44 项（合并规则、终止判定、失败隔离、日志重放、判分、四臂对照）
+- `docs/gestalt-hive.md`：架构文档，含三个前提、数字、未测项、边界
+
+### Findings
+
+- **格式塔合并优于纯并集**：0.5292 vs 0.4957，+0.0335，CI [0.0109, 0.0642]，p<0.0001（8 题，规则格子）
+- **蜂巢未显著胜过无视角单读**：+0.0474，CI [-0.0131, 0.1167]，p=0.0795——8 道题不够，不能当结论
+- **单个视角全部低于「什么都不做」**：五个视角单独用都低于频次读法（0.13–0.32 vs 0.4818），
+  说明格式塔读法必须多视角一起看再筛，不是「选一个对的视角」
+- 这解释了旧结论：v3.x 的「分片 + 并集」失败是因为并集把误报全收了，合并规则的价值在**压误报**
+
+### Changed
+
+- README / README.en / docs/index.md 主线改为蜂巢链路，治理层改称证据底座
+- `docs/what-it-proves.md`：新增「格式塔合并规则优于纯并集」一节；
+  旧蜂巢负面结果加注说明它测的是分片+并集，不构成对换视角的否定；负面清单 8 条 → 10 条
+- 版本 3.8.0 → 4.0.0（主线换向，按 SemVer 算大版本）
+
+### Notes
+
+- 528 passed + 1 skipped；ruff 干净；mypy 65 文件零错误
+- 真模型上的收益**未测**：`LlmHiveWorker` 代码与测试已就绪，但没有跑过真模型
+- 下一优先级：题库扩到 40 道、接真模型跑同一套题、视角消融、轮数消融（详见 `docs/gestalt-hive.md`）
+
 ## [3.8.0] - 2026-11-27
 
 AGI 线阶段 1 跑完：真实仓库 10 道题、真模型基线 9/10，但发现三条泄漏，数字只能当上界。

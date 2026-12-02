@@ -1,25 +1,31 @@
 # AGH
 
-**给多智能体流水线做可验证审计的一层**：子级回传带签名与出处，母体验签、记账、入哈希链；事后能校验、能逐位重放、能锚定到外部。
+**格式塔蜂巢思维链路**：一次整体理解拆成多次受限视角的读法，按「冲突」与「未闭合」合并，
+没闭合的部分写回下一轮。治理层是这条链路的证据底座。
 
-进化实验保留在[研究记录](research.md)里，不是主推。
+进化实验保留在[研究记录](research.md)里，不是主推。链路本身见[格式塔蜂巢](gestalt-hive.md)。
 
 ## 快速开始
 
 ```bash
 pip install agh-gestalt
-agh quickstart          # 30 秒看完整链路，不需要 key
+agh quickstart          # 30 秒看完整审计链路，不需要 key
 
 # 或者接你自己的日志
 agh import --from-jsonl my_log.jsonl
 agh audit verify --log my_log.jsonl
 agh ui --log my_log.jsonl
+
+# 看蜂巢链路怎么读、怎么合
+python -m agh hive --case gc-02 --rounds 3
+python -m agh hive --compare --union
 ```
 
 ## 能做什么
 
 | 命令 | 用途 |
 |---|---|
+| `agh hive` | 格式塔蜂巢思维链路（读法 / 对照实验） |
 | `agh run` | M0 垂直切片 |
 | `agh experiment` | 竞技场实验（含基线） |
 | `agh ablation` | 9 组消融 |
@@ -29,8 +35,10 @@ agh ui --log my_log.jsonl
 
 ## 设计边界
 
-- 不做编排，做验证层
+- 读法这一层不判断语义对不对，只判断「有没有格子看见」和「格子之间有没有打架」
+- 视角事先声明，不针对题目设计；改视角要重跑题库
+- 规则格子的数字不能冒充模型收益
 - 自报指标必须有验证器门控
 - 进化只动受限参数，不做代码级自改（底座见 `selfmod` + `supervisor`）
 
-完整限制见 [状态交接](STATUS.md)。
+完整限制见[状态交接](STATUS.md)与[证明了什么](what-it-proves.md)。

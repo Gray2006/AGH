@@ -1,26 +1,31 @@
-# AGH 状态交接（v3.8.0，2026-11-27）
+# AGH 状态交接（v4.0.0，2026-12-02）
 
 > 新会话先读这个文件，再读 `README.md` 的「版本与兼容」与 `memory/agh.md`。
 
 ## 一句话
 
-机制完整、证据分层、缺口明确。进化适应度已接验证器；当前基准族上搜索空间接近上界，daemon 回写版本暂缓。
+主线已从「可验证审计层」拉回**格式塔蜂巢思维链路**，治理层降为证据底座。链路、规则格子、
+对照实验、日志重放都已跑通；真模型上的收益**还没测**，这是当前最大的缺口。
 
 ## 当前版本
 
-- v3.8.0，`484 passed + 1 skipped`（NATS 在 CI 跑），ruff 干净，mypy 60 文件零错误
+- v4.0.0，`528 passed + 1 skipped`（NATS 在 CI 跑），ruff 干净，mypy 65 文件零错误
 - 仓库 <https://github.com/Gray2006/AGH>，CI 双版本绿
 - 依赖：pydantic v2、numpy、jsonschema、cryptography；Python 3.12+
 - 自动异常检查（v3.5.0）：`agh/anomaly.py` 四条统计规则，报告出「自动发现」
 - 导入保留时间戳（v3.6.0）：`ts` 字段 + 报告「时间」列，timeline 恢复可用
 - **AGI 线开工（v3.7.0）**：`agh/repotask.py` 仓库级任务判定；方案见 `docs/agi-track.md`
 - **AGI 阶段 1（v3.8.0）**：click 上 10 道题，基线 9/10（90%，上界）；三条泄漏已记录，容器隔离是下一步前提
+- **AGI 架构换向（v4.0.0）**：格式塔蜂巢思维链路；`agh/hive*.py` + `agh hive` 子命令；
+  架构与数字见 `docs/gestalt-hive.md`
 
 ## 能跑什么
 
 ```bash
 pip install -e ".[dev]"
-python -m pytest                    # 247 passed, 1 skipped
+python -m pytest                    # 528 passed, 1 skipped
+python -m agh hive --case gc-02      # 格式塔蜂巢链路：单题逐格读法
+python -m agh hive --compare --union --per-frame   # 四类臂对照实验（零 token）
 python -m agh run                   # M0 垂直切片
 python -m agh experiment --seeds 50
 python -m agh ablation --seeds 30
@@ -48,6 +53,9 @@ python scripts/score_labels.py --labels ... --candidates ...
 
 | 结论 | 数字 | 可信度 |
 |---|---|---|
+| **格式塔合并优于纯并集（v4.0.0）** | **0.5292 vs 0.4957，+0.0335，CI [0.0109, 0.0642]，p<0.0001** | **高（8 题，规则格子）** |
+| 蜂巢 vs 无视角单读（v4.0.0） | +0.0474，CI [-0.0131, 0.1167]，p=0.0795 | 中低（8 题，不显著） |
+| 单视角全部低于频次读法（v4.0.0） | 0.13–0.32 vs 0.4818 | 高（8 题） |
 | 分片精英优于单基因组 | +0.0689（CI 0.0167–0.1162） | 高 |
 | 真模型跨 10 骨架低于规则 | -0.0685（CI -0.1128–-0.0237） | 高 |
 | 加难后差距扩大 | -0.0904（12）、-0.0648（50） | 高 |

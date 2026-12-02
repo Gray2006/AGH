@@ -1,0 +1,588 @@
+"""格式塔蜂巢思维链路（Gestalt Hive Thought Chain）。
+
+**为什么重开这条线**
+
+v3.x 判过一次「蜂巢协作无效」：分片后取并集 0.5534 ≤ 单体 0.5563。那个结论没错，
+但它测的是**同一份降质池切成几片再取并集**——信息论上并集不产生新信息，
+所以它对「蜂巢」这个主张其实不构成反驳，只反驳了「分片并行」这一种实现。
+
+这里换三条前提：
+
+1. **分片不丢信息**：每格拿全量材料，变的是「哪一块当前景」。丢信息的不是格子，是视角。
+2. **合并不取并集**：并集只会让输出变胖。格式塔合并取两样东西——
+   **冲突**（两格把同一项分别当前景和背景 → 材料本身多义，或一方抓错了前景）
+   与**共缺口**（多数格都认为没闭合的地方 → 真缺口）。
+3. **链条不是一轮**：共缺口与冲突项被写回下一轮的图形指派（reframe），
+   补一格专门盯闭合。链终止于缺口收敛、连续不降、或预算耗尽。
+
+链路仍然落在 AGH 已有的可信积木上：每轮的事件写哈希链日志，state_digest 随事件落盘，
+`L1Replay` 可以逐位重放整条思维链——蜂巢给的是「看见什么」，日志给的是「凭什么信」。
+
+**边界（先写清楚，免得被当成成绩）**
+
+- 这一层不判断语义对不对，只判断「有没有格子看见它」和「格子之间有没有打架」。
+- 视角集是事先声明的五条格式塔原则，不针对任何一道题设计。
+- 规则 worker 跑出的数字只说明链路机制，不代表真实模型收益；接 `complete` 注入真模型后
+  同一套代码可直接用。
+"""
+
+from __future__ import annotations
+
+import json
+import math
+from collections.abc import Callable, Sequence
+from dataclasses import dataclass, field
+from typing import Any, Protocol
+
+from .eventlog import EventLog, LogEntry, state_digest
+
+# --------------------------------------------------------------------------
+# 视角：五条格式塔原则，事先声明
+# --------------------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class Frame:
+    """一次「怎么看」。变的是图形/背景指派，不是材料。
+
+    figure_hint 会被 worker 当作「最先看什么」，ground_hint 当作「什么先退后」。
+    两者都是弱提示——worker 仍可以看见提示之外的项，只是不那么优先。
+    """
+
+    name: str
+    principle: str
+    figure_hint: str
+    ground_hint: str
+    question: str
+
+    def reframed(self, *, round_index: int, contested: Sequence[str], gaps: Sequence[str]) -> Frame:
+        """把上一轮的冲突项与缺口写进图形指派，这一格下一轮就会先看它们。"""
+        figure = self.figure_hint
+        if contested:
+            figure = f"{figure}；上一轮打架的项：{', '.join(contested)}"
+        if gaps:
+            figure = f"{figure}；上一轮没闭合的地方：{', '.join(gaps)}"
+        return Frame(
+            name=f"{self.name}#r{round_index}",
+            principle=self.principle,
+            figure_hint=figure,
+            ground_hint=self.ground_hint,
+            question=self.question,
+        )
+
+
+#: 五条格式塔原则。顺序固定、内容固定，不因题目而改——否则就是拿答案设计视角。
+FRAMES: tuple[Frame, ...] = (
+    Frame(
+        name="proximity",
+        principle="邻近",
+        figure_hint="总是一起出现、距离最近的项",
+        ground_hint="零散出现、只提过一次的项",
+        question="哪些项在材料里紧紧挨着，构成一组？",
+    ),
+    Frame(
+        name="similarity",
+        principle="相似",
+        figure_hint="形态相同、命名规律相同的项",
+        ground_hint="孤例，没有同类的项",
+        question="哪些项属于同一个家族，以至于可以只看代表？",
+    ),
+    Frame(
+        name="continuity",
+        principle="连续",
+        figure_hint="依赖、调用、先后关系里连成一条线的项",
+        ground_hint="断头的、没有上下游的项",
+        question="哪条链条是完整的，从哪里断掉？",
+    ),
+    Frame(
+        name="closure",
+        principle="闭合",
+        figure_hint="缺了一角的地方，形状不完整的地方",
+        ground_hint="已经完整闭合、不需要再补的地方",
+        question="这个整体还差哪一块才算闭合？",
+    ),
+    Frame(
+        name="figure-ground",
+        principle="图形/背景",
+        figure_hint="真正的承担者：少了它整件事就塌",
+        ground_hint="最显眼但换成别的也不影响的项",
+        question="如果只能保留一项，哪一项是图形，哪些只是背景？",
+    ),
+)
+
+CLOSURE_FRAME = Frame(
+    name="closure-drill",
+    principle="闭合",
+    figure_hint="上一轮所有格子都没闭合的地方",
+    ground_hint="已经被至少一格明确闭合的地方",
+    question="只剩这些缺口，哪一个必须先补？",
+)
+
+
+# --------------------------------------------------------------------------
+# 一次读法
+# --------------------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class GestaltReading:
+    """一格看见的图形、背景、缺口。不存事实，只存形状。"""
+
+    cell: str
+    frame: str
+    principle: str
+    figure: tuple[str, ...] = ()
+    ground: tuple[str, ...] = ()
+    gaps: tuple[str, ...] = ()
+    closure: float = 0.0
+    features: tuple[str, ...] = ()
+    summary: str = ""
+
+    def as_dict(self) -> dict[str, Any]:
+        return {
+            "cell": self.cell,
+            "frame": self.frame,
+            "principle": self.principle,
+            "figure": list(self.figure),
+            "ground": list(self.ground),
+            "gaps": list(self.gaps),
+            "closure": round(self.closure, 6),
+            "features": list(self.features),
+            "summary": self.summary,
+        }
+
+
+@dataclass(frozen=True)
+class GestaltMerge:
+    """把几格读法合起来：不是取并集，是取冲突与共缺口。"""
+
+    n_cells: int
+    agreed_figure: tuple[str, ...] = ()
+    contested: tuple[str, ...] = ()
+    open_gaps: tuple[str, ...] = ()
+    consensus: float = 0.0
+    entropy: float = 0.0
+    ambiguous: bool = False
+    notes: tuple[str, ...] = ()
+
+    @property
+    def pressure(self) -> float:
+        """未闭合压力：冲突 + 共缺口越多，下一轮越该动。0 表示这一眼已经够了。"""
+        denom = max(1, len(self.agreed_figure) + len(self.contested) + len(self.open_gaps))
+        return min(1.0, (len(self.contested) + len(self.open_gaps)) / denom)
+
+    def as_dict(self) -> dict[str, Any]:
+        return {
+            "n_cells": self.n_cells,
+            "agreed_figure": list(self.agreed_figure),
+            "contested": list(self.contested),
+            "open_gaps": list(self.open_gaps),
+            "consensus": round(self.consensus, 6),
+            "entropy": round(self.entropy, 6),
+            "ambiguous": self.ambiguous,
+            "pressure": round(self.pressure, 6),
+            "notes": list(self.notes),
+        }
+
+
+def _entropy_term(votes: int, total: int) -> float:
+    if total <= 1 or votes <= 0 or votes >= total:
+        return 0.0
+    p = votes / total
+    return -(p * math.log2(p) + (1 - p) * math.log2(1 - p))
+
+
+def merge_readings(
+    readings: Sequence[GestaltReading],
+    *,
+    contest_tau: float = 0.34,
+    entropy_tau: float = 0.6,
+    gap_quorum: float = 0.5,
+) -> GestaltMerge:
+    """合并规则：
+
+    - 每一项投两次票：被几格当前景、被几格当背景；
+    - 同时在前景和背景里出现 → **冲突**（多义或误判）；
+    - 过半格把它当前景 → 一致图形；
+    - 至少 `gap_quorum` 比例的格都报的缺口 → **共缺口**；
+    - 冲突占比或立场熵过高 → 判这条链**多义**，不急着收敛。
+    """
+    if not readings:
+        raise ValueError("至少需要一格读法才能合并")
+    n = len(readings)
+    figure_votes: dict[str, int] = {}
+    ground_votes: dict[str, int] = {}
+    gap_votes: dict[str, int] = {}
+    for reading in readings:
+        for item in set(reading.figure):
+            figure_votes[item] = figure_votes.get(item, 0) + 1
+        for item in set(reading.ground):
+            ground_votes[item] = ground_votes.get(item, 0) + 1
+        for gap in set(reading.gaps):
+            gap_votes[gap] = gap_votes.get(gap, 0) + 1
+
+    items = set(figure_votes) | set(ground_votes)
+    contested = sorted(i for i in items if figure_votes.get(i, 0) and ground_votes.get(i, 0))
+    agreed = sorted(i for i, c in figure_votes.items() if c * 2 > n)
+    quorum = max(1, math.ceil(gap_quorum * n))
+    open_gaps = sorted(g for g, c in gap_votes.items() if c >= quorum)
+
+    consensus = (len(agreed) / len(items)) if items else 0.0
+    entropy = sum(_entropy_term(figure_votes.get(i, 0), n) for i in items) / len(items) if items else 0.0
+    contested_share = (len(contested) / len(items)) if items else 0.0
+    ambiguous = bool(items) and (entropy > entropy_tau or contested_share > contest_tau)
+
+    notes: list[str] = []
+    if contested:
+        notes.append(f"{len(contested)} 项在不同格里同时当前景和背景：材料本身可能多义")
+    if open_gaps:
+        notes.append(f"{len(open_gaps)} 处缺口是多数格都报的，优先补")
+    if ambiguous:
+        notes.append("判为多义：先 reframe，不在这条读法上收敛")
+    if not items:
+        notes.append("这轮没有格子报出任何项：材料或视角给错了")
+
+    return GestaltMerge(
+        n_cells=n,
+        agreed_figure=tuple(agreed),
+        contested=tuple(contested),
+        open_gaps=tuple(open_gaps),
+        consensus=consensus,
+        entropy=entropy,
+        ambiguous=ambiguous,
+        notes=tuple(notes),
+    )
+
+
+# --------------------------------------------------------------------------
+# 格子
+# --------------------------------------------------------------------------
+
+
+class HiveWorker(Protocol):
+    """一个蜂巢格：拿到全量材料 + 一个视角，回一次读法。"""
+
+    name: str
+
+    def read(self, material: str, frame: Frame) -> GestaltReading: ...
+
+
+@dataclass(frozen=True)
+class RuleWorker:
+    """规则格子：把「怎么看」写死成函数，用来在零 token 下验证链路机制。"""
+
+    name: str
+    fn: Callable[[str, Frame], GestaltReading]
+
+    def read(self, material: str, frame: Frame) -> GestaltReading:
+        return self.fn(material, frame)
+
+
+class WorkerError(RuntimeError):
+    """一格崩了不该带走整条链：记下来，继续跑。"""
+
+
+@dataclass
+class HiveRound:
+    index: int
+    readings: list[GestaltReading]
+    merge: GestaltMerge
+    frames: list[Frame]
+    failures: list[str] = field(default_factory=list)
+
+    def as_dict(self) -> dict[str, Any]:
+        return {
+            "round": self.index,
+            "readings": [r.as_dict() for r in self.readings],
+            "merge": self.merge.as_dict(),
+            "frames": [f.name for f in self.frames],
+            "failures": list(self.failures),
+        }
+
+
+# --------------------------------------------------------------------------
+# 重放 reducer
+# --------------------------------------------------------------------------
+
+
+def hive_reducer(state: dict[str, Any], entry: LogEntry) -> dict[str, Any]:
+    """只读日志条目，不调模型，因此 L1 可逐位重放整条思维链。"""
+    s = json.loads(json.dumps(state, ensure_ascii=False))
+    p = entry.payload
+    if entry.type == "hive.chain.opened":
+        s["material_sha256"] = p["material_sha256"]
+        s["frames"] = list(p["frames"])
+    elif entry.type == "hive.round.opened":
+        s["round"] = int(p["round"])
+        s["rounds_ran"] = max(s["rounds_ran"], int(p["round"]) + 1)
+    elif entry.type == "hive.cell.read":
+        s["reads"] += 1
+        s["closures"][p["cell"]] = round(float(p["closure"]), 12)
+        s["gap_counts"][p["cell"]] = int(p["n_gaps"])
+    elif entry.type == "hive.cell.failed":
+        s["failures"].append(f"{p['cell']}:{p['error']}")
+    elif entry.type == "hive.merge.reported":
+        s["consensus_by_round"][str(p["round"])] = round(float(p["consensus"]), 12)
+        s["pressure_by_round"][str(p["round"])] = round(float(p["pressure"]), 12)
+        s["open_gaps"] = list(p["open_gaps"])
+        s["contested"] = list(p["contested"])
+        s["ambiguous_rounds"] = s["ambiguous_rounds"] + [int(p["round"])] if p["ambiguous"] else s["ambiguous_rounds"]
+    elif entry.type == "hive.reframe":
+        s["frames"] = [f for _, f in p["frames"]]
+    elif entry.type == "hive.chain.closed":
+        s["closed_reason"] = p["reason"]
+    return s
+
+
+HIVE_INITIAL_STATE: dict[str, Any] = {
+    "material_sha256": None,
+    "frames": [],
+    "round": -1,
+    "rounds_ran": 0,
+    "reads": 0,
+    "closures": {},
+    "gap_counts": {},
+    "failures": [],
+    "consensus_by_round": {},
+    "pressure_by_round": {},
+    "open_gaps": [],
+    "contested": [],
+    "ambiguous_rounds": [],
+    "closed_reason": None,
+}
+
+
+# --------------------------------------------------------------------------
+# 配置与报告
+# --------------------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class HiveConfig:
+    """阈值不进冻结层：这一层还在实验态，进冻结层会让锚点测试变成噪音。"""
+
+    max_rounds: int = 3
+    contest_tau: float = 0.34
+    entropy_tau: float = 0.6
+    gap_quorum: float = 0.5
+    converge_patience: int = 2
+    """连续多少轮共缺口不减少就停：防止 reframe 变成无限自问自答。"""
+
+
+@dataclass(frozen=True)
+class HiveChainReport:
+    rounds: list[HiveRound]
+    first: GestaltMerge
+    final: GestaltMerge
+    closed_reason: str
+    reads: int
+    failures: list[str]
+    log_path: str | None = None
+    l1_bit_exact: bool | None = None
+
+    @property
+    def gap_trace(self) -> list[int]:
+        return [len(r.merge.open_gaps) for r in self.rounds]
+
+    @property
+    def contested_trace(self) -> list[int]:
+        return [len(r.merge.contested) for r in self.rounds]
+
+    @property
+    def converged(self) -> bool:
+        return self.closed_reason in {"gaps_closed", "no_reading"}
+
+    def as_dict(self) -> dict[str, Any]:
+        return {
+            "rounds": [r.as_dict() for r in self.rounds],
+            "first": self.first.as_dict(),
+            "final": self.final.as_dict(),
+            "gap_trace": self.gap_trace,
+            "contested_trace": self.contested_trace,
+            "closed_reason": self.closed_reason,
+            "reads": self.reads,
+            "failures": list(self.failures),
+            "log_path": self.log_path,
+            "l1_bit_exact": self.l1_bit_exact,
+        }
+
+
+def material_digest(material: str) -> str:
+    import hashlib
+
+    return hashlib.sha256(material.encode("utf-8")).hexdigest()
+
+
+def _reframe_all(frames: Sequence[Frame], *, round_index: int, merge: GestaltMerge) -> list[Frame]:
+    """下一轮：每格带着冲突与缺口重看，并补一格专门盯闭合。"""
+    out = [f.reframed(round_index=round_index, contested=merge.contested, gaps=merge.open_gaps) for f in frames]
+    if merge.open_gaps:
+        out.append(CLOSURE_FRAME.reframed(round_index=round_index, contested=merge.contested, gaps=merge.open_gaps))
+    return out
+
+
+def run_hive_chain(
+    material: str,
+    workers: Sequence[HiveWorker],
+    *,
+    frames: Sequence[Frame] | None = None,
+    cfg: HiveConfig | None = None,
+    log: EventLog | None = None,
+    frame_factory: Callable[[Sequence[Frame]], list[Frame]] | None = None,
+) -> HiveChainReport:
+    """跑一条格式塔蜂巢思维链。
+
+    `workers` 与 `frames` 是两条独立的轴：worker 决定「谁在看」，frame 决定「怎么看」。
+    轮与轮之间只改 frame，不换 worker——这样链条的变化可以归因到视角，而不是换了人。
+    """
+    if not workers:
+        raise ValueError("至少需要一个格")
+    config = cfg or HiveConfig()
+    base_frames = list(frames) if frames is not None else list(FRAMES)
+    frames_now = frame_factory(base_frames) if frame_factory else base_frames
+    if not frames_now:
+        raise ValueError("至少需要一个视角")
+
+    state = json.loads(json.dumps(HIVE_INITIAL_STATE))
+
+    def emit(type_: str, payload: dict[str, Any]) -> None:
+        nonlocal state
+        probe = LogEntry(seq=0, ts=0, type=type_, payload=payload, prev_hash="", hash="")
+        next_state = hive_reducer(state, probe)
+        digest = state_digest(next_state)
+        if log is not None:
+            log.append(type_, {**payload, "state_digest": digest})
+        state = next_state
+
+    emit(
+        "hive.chain.opened",
+        {
+            "material_sha256": material_digest(material),
+            "workers": [w.name for w in workers],
+            "frames": [f.name for f in frames_now],
+            "max_rounds": config.max_rounds,
+        },
+    )
+
+    rounds: list[HiveRound] = []
+    failures: list[str] = []
+    prev_open: int | None = None
+    stable = 0
+    closed_reason = "max_rounds"
+    last_merge: GestaltMerge | None = None
+
+    for index in range(config.max_rounds):
+        emit("hive.round.opened", {"round": index, "frames": [f.name for f in frames_now]})
+        readings: list[GestaltReading] = []
+        round_failures: list[str] = []
+        for worker in workers:
+            for frame in frames_now:
+                try:
+                    reading = worker.read(material, frame)
+                except Exception as exc:  # 一格崩了不带走整条链
+                    message = f"{worker.name}/{frame.name}: {type(exc).__name__}: {exc}"
+                    round_failures.append(message)
+                    failures.append(message)
+                    emit("hive.cell.failed", {"cell": worker.name, "frame": frame.name, "error": str(exc)})
+                    continue
+                readings.append(reading)
+                emit(
+                    "hive.cell.read",
+                    {
+                        "round": index,
+                        "cell": worker.name,
+                        "frame": frame.name,
+                        "closure": reading.closure,
+                        "n_gaps": len(reading.gaps),
+                        "n_figure": len(reading.figure),
+                    },
+                )
+        if not readings:
+            closed_reason = "no_reading"
+            emit(
+                "hive.merge.reported",
+                {
+                    "round": index,
+                    "consensus": 0.0,
+                    "pressure": 1.0,
+                    "open_gaps": [],
+                    "contested": [],
+                    "ambiguous": True,
+                },
+            )
+            break
+
+        merge = merge_readings(
+            readings,
+            contest_tau=config.contest_tau,
+            entropy_tau=config.entropy_tau,
+            gap_quorum=config.gap_quorum,
+        )
+        last_merge = merge
+        emit(
+            "hive.merge.reported",
+            {
+                "round": index,
+                "consensus": merge.consensus,
+                "pressure": merge.pressure,
+                "open_gaps": list(merge.open_gaps),
+                "contested": list(merge.contested),
+                "ambiguous": merge.ambiguous,
+            },
+        )
+        rounds.append(HiveRound(index, readings, merge, list(frames_now), round_failures))
+
+        # 终止判定：缺口清空 → 收敛；缺口连续不降 → 停手，别自问自答
+        if not merge.open_gaps and not merge.contested:
+            closed_reason = "gaps_closed"
+            break
+        current_open = len(merge.open_gaps)
+        if prev_open is not None and current_open >= prev_open:
+            stable += 1
+        else:
+            stable = 0
+        prev_open = current_open
+        if stable >= config.converge_patience:
+            closed_reason = "stalled"
+            break
+        if index + 1 >= config.max_rounds:
+            break
+
+        frames_now = _reframe_all(base_frames, round_index=index + 1, merge=merge)
+        emit(
+            "hive.reframe",
+            {"round": index, "frames": [[f.principle, f.name] for f in frames_now]},
+        )
+
+    emit("hive.chain.closed", {"reason": closed_reason, "rounds": len(rounds)})
+    if not rounds:  # 一轮都没读成
+        empty = GestaltMerge(n_cells=0)
+        return HiveChainReport([], empty, empty, closed_reason, 0, failures)
+
+    return HiveChainReport(
+        rounds=rounds,
+        first=rounds[0].merge,
+        final=last_merge or rounds[-1].merge,
+        closed_reason=closed_reason,
+        reads=sum(len(r.readings) for r in rounds),
+        failures=failures,
+    )
+
+
+__all__ = [
+    "CLOSURE_FRAME",
+    "FRAMES",
+    "HIVE_INITIAL_STATE",
+    "Frame",
+    "GestaltMerge",
+    "GestaltReading",
+    "HiveChainReport",
+    "HiveConfig",
+    "HiveRound",
+    "HiveWorker",
+    "RuleWorker",
+    "hive_reducer",
+    "material_digest",
+    "merge_readings",
+    "run_hive_chain",
+]

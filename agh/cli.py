@@ -163,13 +163,9 @@ def cmd_evolve(args: argparse.Namespace) -> int:
         from .evolution_llm import LlmStrategyMutator
         from .providers import make_client
 
-        feature_pool = bench_features(benches) or sorted(
-            {f for b in benches for f in b.parent.features}
-        )
+        feature_pool = bench_features(benches) or sorted({f for b in benches for f in b.parent.features})
         node_pool = sorted({n for b in benches for n in b.skeleton.nodes})
-        client = make_client(
-            args.provider, model=args.model, api_key_env=args.api_key_env
-        )
+        client = make_client(args.provider, model=args.model, api_key_env=args.api_key_env)
         active_mutator = LlmStrategyMutator(feature_pool, node_pool, complete=client)
     if args.mode == "meta":
         from .meta import meta_evolve
@@ -287,6 +283,46 @@ def cmd_report(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_hive(args: argparse.Namespace) -> int:
+    """跑一条格式塔蜂巢思维链，或按三组基线做对照实验。"""
+    from .hive import FRAMES, HiveConfig, run_hive_chain
+    from .hive_cases import CASES, by_id
+    from .hive_experiment import hive_arm, plain_arm, run_hive_experiment, single_arm, union_arm
+    from .hive_rule import MechanicalWorker
+
+    cfg = HiveConfig(max_rounds=args.rounds)
+    worker = MechanicalWorker()
+
+    if args.compare:
+        arms = [plain_arm("plain", worker, repeats=1), hive_arm("hive", worker)]
+        if args.union:
+            arms.insert(1, union_arm("union", worker))
+        if args.per_frame:
+            for frame in FRAMES:
+                arms.insert(1, single_arm(f"only-{frame.name}", worker, frame, repeats=1))
+        report = run_hive_experiment(arms, list(CASES), baseline="plain")
+        payload = report.as_dict()
+    else:
+        case = by_id(args.case) if args.case else CASES[0]
+        run_dir = Path(args.out)
+        run_dir.mkdir(parents=True, exist_ok=True)
+        log = EventLog(run_dir / "events.jsonl")
+        chain = run_hive_chain(case.material, [worker], cfg=cfg, log=log)
+        log.verify()
+        payload = {"case": case.case_id, **chain.as_dict()}
+        print(f"事件日志: {log.path}")
+
+    text = json.dumps(payload, ensure_ascii=False, indent=2)
+    if args.json is not None:
+        target = Path(args.json)
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(text, encoding="utf-8")
+        print(f"报告: {target}")
+    else:
+        print(text)
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="agh",
@@ -342,6 +378,16 @@ def build_parser() -> argparse.ArgumentParser:
     ablation.add_argument("--frozen", type=Path, default=None)
     ablation.add_argument("--out", type=Path, default=Path("runs") / "g1" / "ablation.json")
     ablation.set_defaults(func=cmd_ablation)
+
+    hive = sub.add_parser("hive", help="格式塔蜂巢思维链路（读法 / 对照实验）")
+    hive.add_argument("--case", default=None, help="题库里的题目 id，默认第一题")
+    hive.add_argument("--rounds", type=int, default=3, help="最多跑几轮 reframe")
+    hive.add_argument("--out", type=Path, default=Path("runs") / "hive", help="事件日志目录")
+    hive.add_argument("--json", type=Path, default=None, help="把报告写到这个文件")
+    hive.add_argument("--compare", action="store_true", help="跑蜂巢 vs 基线对照实验")
+    hive.add_argument("--union", action="store_true", help="对照里加上纯并集基线")
+    hive.add_argument("--per-frame", action="store_true", help="对照里加上每个单视角基线")
+    hive.set_defaults(func=cmd_hive)
 
     evolve_cmd = sub.add_parser("evolve", help="档案式自我迭代（受限基因组）")
     evolve_cmd.add_argument("--root", type=Path, default=None)
@@ -410,7 +456,6 @@ def build_parser() -> argparse.ArgumentParser:
     report = sub.add_parser("report", help="汇总 runs/ 下的实验结果")
     report.add_argument("--runs", type=Path, default=Path("runs"))
     report.set_defaults(func=cmd_report)
-
 
     anchor = sub.add_parser("anchor", help="事件日志外部锚定：写链头 / 校验是否被替换")
     anchor.add_argument("--events", required=True)
