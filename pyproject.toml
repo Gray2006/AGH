@@ -30,6 +30,7 @@ dependencies = [
     "numpy>=1.26",
     "jsonschema>=4.20",
     "cryptography>=42",
+    "jieba>=0.42",
 ]
 
 [project.optional-dependencies]
