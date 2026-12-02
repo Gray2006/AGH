@@ -227,6 +227,16 @@ class GestaltMerge:
     只是看见它的格子少。按架构自己的理由（合并取冲突与共缺口、不取共识），
     它们不该被「票数不够」投掉——关键项常常只有一两个视角看得见。
     """
+    per_cell: tuple[tuple[str, tuple[str, ...]], ...] = ()
+    """每格（视角名）报了哪些项。
+
+    为什么必须记住「是谁报的」：v2 实测噪声项能拿 3–4 票、关键项只有 1 票——
+    因为那五个弱视角判断高度一致（都在数频次）。所以**任何按票数分配名额的
+    方案都必然失败**，噪声会吃满预算。
+
+    正确做法是**按格分配名额**：每格至少有一项进结果。
+    这样弱视角的正确发现不会被高票噪声挤出。
+    """
     consensus: float = 0.0
     entropy: float = 0.0
     ambiguous: bool = False
@@ -249,18 +259,76 @@ class GestaltMerge:
         **但要限流**：不加约束时，`contested` + `supported` 会膨胀到 17–18 项
         （关键项只有 4 个），精度直接崩掉，hive 也就退化成并集（实测 0.2335，
         与 union 完全相同）。所以按「看见它的格子数」排序后截断。
+
+        **排序里藏着的那个共识错误（v5.3 修）**
+
+        原实现把 `agreed_figure`（过半票）**无条件排在最前**。当多数格子的
+        实现都是数频次时，它们对噪声的判断高度一致——噪声在每格看来都是
+        最高频，于是 `agreed` 里塞满噪声。v2 题库实测：`agreed` 共 102 项，
+        **100% 不是关键项**，而链视角正确的 24 个发现被挤出预算。
+
+        这恰好是架构自己反对的「取共识」——它藏在排序里而不是选择里。
+        选择这一步可以不投票，排序这一步照样把它们排到前面。
+
+        现在改成：**每个视角有一条保底线**。理由是多视角合并的目的不是
+        「平均意见」，而是「让不同视角看见的不同东西都有机会进结果」。
+        一条保底线就是「这一格最确信的一项」——它对这一格是图形，
+        对别的格可能是噪声，但正是这种分歧才有信息量。
         """
-        votes: dict[str, int] = {}
+        budget = self.foreground_budget
+        chosen: list[str] = []
+
+        # 1) **按格保底**：每格取它自己最靠前的一项进结果。
+        #
+        # 解决一个结构性事实（v2 实测）：噪声项能拿 3–4 票、关键项只有 1 票，
+        # 因为五个弱视角判断高度一致（都在数频次）。按票数分配必然把噪声
+        # 排前面。按格分配不看票数，每格贡献一项，弱视角的正确发现就保住了。
+        # 这也更贴合架构理由：「不同视角看见的不同东西都该有机会进结果」。
+        # 注意：`not in chosen` 只能挡「同一项」，挡不住「不同格子报同一批噪声」。
+        # v2 实测 three cells（continuity / figure-ground / proximity）报出的
+        # 前六项**完全相同**——它们都在数频次，自然数到同一批。按格保底时
+        # 这三个格子各贡献一个噪声，噪声就占了 3 个名额。
+        #
+        # 所以每轮只从**还没被用过的格子**里取，且一项进结果后，
+        # 若该格的前几名都已被别的格贡献过，就跳过这一格（它没有新信息）。
+        # 但**每格只给一项也不对**：链视角在 v2 上平均报对 2–3 项，
+        # 只保 1 项等于把它自己算对的东西又丢掉 2/3。
+        #
+        # 改成按格轮转填：第一轮每格取第 1 项，第二轮取第 2 项，……
+        # 这样名额按「格数」均分到「各格的第几项」，而不是被一个格子吃满，
+        # 也不会让一个格子只贡献一项。
+        #
+        # 冗余格（前几名全被别人报过）自然会在轮转里让位——它没有新东西可给。
+        taken: set[str] = set()
+        depth = 0
+        max_depth = max((len(items) for _, items in self.per_cell), default=0)
+        while depth < max_depth and len(chosen) < budget:
+            for _, items in self.per_cell:
+                if depth < len(items):
+                    item = items[depth]
+                    if item and item not in taken:
+                        chosen.append(item)
+                        taken.add(item)
+                        if len(chosen) >= budget:
+                            break
+            depth += 1
+
+        # 2) 再填冲突项：一方当前景、一方当背景，说明材料这里多义
+        floor = [*self.contested, *self.supported]
+        for item in floor:
+            if len(chosen) >= budget:
+                break
+            if item not in chosen:
+                chosen.append(item)
+
+        # 3) 最后填 agreed：只说明「多数看见」，多数可能一起错
         for item in self.agreed_figure:
-            votes[item] = max(votes.get(item, 0), self.n_cells)
-        for group in (self.contested, self.supported):
-            for item in group:
-                votes.setdefault(item, 0)
-        # agreed 已经过半，天然最先；其余按稳定顺序接在后面
-        ordered = list(self.agreed_figure) + [
-            i for i in list(self.contested) + list(self.supported) if i not in self.agreed_figure
-        ]
-        return tuple(ordered[: self.foreground_budget])
+            if len(chosen) >= budget:
+                break
+            if item not in chosen:
+                chosen.append(item)
+
+        return tuple(chosen[:budget])
 
     @property
     def foreground_budget(self) -> int:
@@ -373,9 +441,11 @@ def merge_readings(
     if not items:
         notes.append("这轮没有格子报出任何项：材料或视角给错了")
 
+    per_cell = tuple(sorted((r.frame or r.cell, tuple(r.figure)) for r in readings))
     return GestaltMerge(
         n_cells=n,
         agreed_figure=tuple(agreed),
+        per_cell=per_cell,
         contested=tuple(contested),
         open_gaps=tuple(open_gaps),
         supported=tuple(supported),

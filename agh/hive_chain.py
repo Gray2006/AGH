@@ -183,6 +183,50 @@ _EDGE_NOISE = (
 )
 
 #: 动词词尾：结尾是这些的多半是「X调用」「X返回」这类动宾残渣，不是实体。
+#: 链路句里的连接词残渣：它们出现在主干上纯粹是因为句式，
+#: 不承载任何「这件事的承担者」的信息。
+_SEQ_NOISE = (
+    "依次经",
+    "依次是",
+    "依次",
+    "末端",
+    "随后",
+    "接着是",
+    "接着",
+    "顺序为",
+    "然后",
+    "最后",
+    "链路",
+    "链路上",
+    "先",
+    "再",
+)
+
+#: 方位字：只有在**词首且片段很短**时才当残渣（见 is_atomic）。
+_POSITIONAL = frozenset("上下中里内外前后")
+
+#: 方位字开头/结尾但确实是完整名词的复合词。白名单而非规则：
+#: 中文里这类词没有可靠形态特征，硬套规则必然把 `上游`、`路由` 一起拒掉。
+_COMPOUND_OK = frozenset(
+    {
+        "上游",
+        "下游",
+        "上游池",
+        "下游表",
+        "中继",
+        "中继进程",
+        "上下文",
+        "路由",
+        "路由表",
+        "时序库",
+        "中间件",
+        "内存",
+        "外键",
+        "后端",
+        "前件",
+    }
+)
+
 _VERB_TAIL = (
     "调用",
     "交给",
@@ -244,7 +288,17 @@ def is_atomic(item: str) -> bool:
     if text in _KNOWN_NOMINAL:
         return True
 
-    if text[0] in _EDGE_NOISE:
+    if text in _SEQ_NOISE:
+        return False
+    if any(text.startswith(n) and text != n for n in _SEQ_NOISE):
+        return False
+
+    # 方位字（上/下/中/里）只在**词首且片段很短**时当残渣。
+    # 单字判据太宽：`中继进程`、`上游`、`下游`、`上下文` 都是实词，
+    # 却被「首字是方位字」这条全拒了（实测 v2 有 8 个关键项因此丢失）。
+    if text in _COMPOUND_OK:
+        return True
+    if text[0] in _POSITIONAL and len(text) <= 2:
         return False
     if text[-1] in _EDGE_NOISE:
         return False
