@@ -130,6 +130,15 @@ _STOPWORD = (
     "很",
     "更",
     "最",
+    "先",
+    "后",
+    "再",
+    "也",
+    "却",
+    "即",
+    "则",
+    "若",
+    "如",
 )
 
 #: 动词表：中文里「项」几乎总是动词的论元，所以动词是比虚词更好的切分边界。
@@ -293,9 +302,14 @@ def _verb_compounds(phrase: str) -> list[str]:
 
     中文里「修饰语 + 动词」是极常见的构词法。按动词切开时，
     `硬过滤` 会被切成 `硬` + `过滤`，前半只剩一个字被丢掉，
-    真正的项就没了。所以对每个出现的动词，把它前面 1–2 个字一并当候选。
+    真正的项就没了。
 
-    这是通用构词规则，不是为某一道题调的——修饰语位置固定，动词表固定。
+    **只取 1 个字**，不取 2 个。早期版本取 (1, 2) 两个字，结果是
+    「打分」在「竞技场打分」里生成了 `场打分`、`技场打分` 这种半个词的碎片，
+    它们通过了原子性检查、污染了链图主干。修饰语绝大多数是单字
+    （硬、冷、深、热、预、懒、快），取两个字等于制造碎片。
+
+    这是通用构词规则，不是为某一道题调的。
     """
     out: list[str] = []
     for verb in _VERB:
@@ -304,11 +318,10 @@ def _verb_compounds(phrase: str) -> list[str]:
             pos = phrase.find(verb, start)
             if pos < 0:
                 break
-            for back in (1, 2):
-                if pos - back >= 0:
-                    cand = phrase[pos - back : pos + len(verb)]
-                    if _acceptable(cand):
-                        out.append(cand)
+            if pos - 1 >= 0:
+                cand = phrase[pos - 1 : pos + len(verb)]
+                if len(cand) > len(verb) and _acceptable(cand):
+                    out.append(cand)
             start = pos + 1
     return out
 
@@ -387,6 +400,8 @@ class MechanicalWorker:
             chosen, ground = self._continuity(sents, items)
         elif frame.mode == "closure":
             chosen, ground = self._closure(sents, items)
+        elif frame.mode == "chain":
+            chosen, ground = self._chain(material, sents, items)
         elif frame.mode == "sentence":
             chosen, ground = self._sentence_rank(sents, items)
         elif frame.mode == "first-mention":
@@ -476,6 +491,35 @@ class MechanicalWorker:
                 break
         ground = [i for i in items if i not in chosen][: self.max_figure]
         return chosen, ground
+
+    def _chain(self, material: str, sents: list[str], items: list[str]) -> tuple[list[str], list[str]]:
+        """链：主干上的节点当前景。
+
+        这是**唯一一个看方向的**读法。其余视角都只数「谁出现几次、谁挨着谁」，
+        没有能力回答「谁先于谁」。而 32 道题的关键项**全部是链上的节点**
+        （parse_args → make_context → UsageError → echo），
+        所以链视角的正中率直接决定蜂巢能不能覆盖住关键项。
+
+        主干由 `hive_chain.build_chain_graph` 算：从关系词抽有向边、
+        跨句顺接建接口、取最长路径。随后把主干与「起点」一起报为前景——
+        中文材料的主语常是链条起点，而最长路径有时从这里起步却漏掉它。
+        """
+        from .hive_chain import build_chain_graph
+
+        graph = build_chain_graph(material, items=items)
+        chosen: list[str] = list(graph.trunk)
+        for src in graph.sources[:2]:
+            if src not in chosen:
+                chosen.append(src)
+        if not chosen:
+            # 没抽出任何边时退到句首项：至少不空手
+            for sent in sents[: self.max_figure]:
+                for item in items:
+                    if item in sent and item not in chosen:
+                        chosen.append(item)
+                        break
+        ground = [i for i in items if i not in chosen]
+        return chosen[: self.max_figure], ground[: self.max_figure]
 
     def _similarity(self, material: str, items: list[str]) -> tuple[list[str], list[str]]:
         """相似：同一家族的项当前景，孤例沉下去。
