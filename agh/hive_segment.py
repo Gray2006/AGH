@@ -33,6 +33,18 @@ import re
 
 import jieba  # type: ignore[import-untyped]
 
+#: 虚词：出现在候选的**开头**说明它接着上文（`的讨论`、`了三周`、
+#: `都在这`），出现在**结尾**说明话没说完（`结构的`、`拖了`、`改过`）。
+#: 这类片段不是承担者，是句子结构的残渣。
+#: 注意 `和` 不在表里：`校验和`、`总和` 里的 `和` 是实词。
+#: 这条是实测修正——加了 `和` 之后 gx-01 的 `校验和` 被误杀。
+_FUNCTION_CHARS = frozenset("的了着过在是有就都也还很再才又被把向对于与其这那")
+
+#: 明确无意义的两字组合（虚词搭虚词或虚词搭数词）
+_JUNK_PAIRS = frozenset(
+    {"的事", "了两", "了几", "了一", "了三", "这那", "的都", "又不", "还要", "就是"}
+)
+
 __all__ = ["extract_items_v2", "segment_pool", "tokenize"]
 
 jieba.setLogLevel(30)
@@ -78,6 +90,24 @@ def tokenize(material: str) -> list[str]:
     return [t for t in out if t]
 
 
+def _acceptable(item: str) -> bool:
+    """候选是否像一个完整的承担者。
+
+    只挡**明确的**虚词边界，不做语义判断。判据保守是因为误杀一个
+    真关键项的代价比放过几个碎片高得多（关键项覆盖率从 100% 掉下来
+    就意味着那道题彻底测不出东西）。
+
+    - 开头是虚词 → 接着上文的残句（`的讨论`、`了三周`）
+    - 结尾是虚词 → 话没说完（`结构的`、`拖了`）
+    - 在垃圾表里 → 直接拒
+    """
+    if item in _JUNK_PAIRS:
+        return False
+    if item[0] in _FUNCTION_CHARS:
+        return False
+    return not (item[-1] in _FUNCTION_CHARS and item[-1] not in "在")
+
+
 def segment_pool(material: str, *, max_len: int = 5, max_join: int = 2) -> list[str]:
     """候选池：完整词 + 块内相邻组合。"""
     chunks: list[list[str]] = [[]]
@@ -93,9 +123,12 @@ def segment_pool(material: str, *, max_len: int = 5, max_join: int = 2) -> list[
     seen: set[str] = set()
 
     def push(x: str) -> None:
-        if len(x) >= 2 and x not in seen and _is_wordish(x):
-            seen.add(x)
-            out.append(x)
+        if len(x) < 2 or x in seen or not _is_wordish(x):
+            return
+        if not _acceptable(x):
+            return
+        seen.add(x)
+        out.append(x)
 
     for chunk in chunks:
         for t in chunk:

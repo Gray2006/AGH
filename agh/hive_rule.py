@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import itertools
 import re
+from collections.abc import Callable
 from dataclasses import dataclass
 
 from .hive import Frame, GestaltReading
@@ -366,10 +367,36 @@ def _strip_quantifier(piece: str) -> str:
 
 
 def _item_sentences(material: str) -> tuple[list[str], list[str]]:
+    """切句 + 抽候选项。
+
+    候选池默认用 `extract_items`（规则切词）。真分词版本在
+    `agh/hive_segment.py` 里，需要通过 `HiveConfig` 或环境显式启用——
+    它把关键项覆盖率从 V3 的 54.3% 提到 100%，但**会改变所有既有数字**
+    （池子扩到 3–6 倍），所以不能默默替换。
+
+    见 `docs/gestalt-hive-segmentation.md`。
+    """
     sents = _sentences(material)
-    items = extract_items(material)
+    items = _extractor(material)
     kept = [i for i in items if any(i in s for s in sents)]
     return sents, kept
+
+
+#: 候选池抽取器。默认是规则切词；调用方可换成 `agh.hive_segment.extract_items_v2`
+#: 以启用真分词。做成可替换而不是硬编码，是因为两种抽取的分数不可混比。
+_extractor: Callable[[str], list[str]] = extract_items
+
+
+def set_extractor(fn: Callable[[str], list[str]]) -> None:
+    """替换候选池抽取器。传给 `None` 之外的任何函数都生效。"""
+    global _extractor
+    _extractor = fn
+
+
+def reset_extractor() -> None:
+    """恢复默认的规则切词。"""
+    global _extractor
+    _extractor = extract_items
 
 
 def _density(sents: list[str], items: list[str]) -> list[tuple[str, int]]:
