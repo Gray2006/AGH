@@ -14,8 +14,6 @@
 
 from __future__ import annotations
 
-import pytest
-
 from agh.hive_cases import CASES
 from agh.hive_experiment import hive_arm, plain_arm, run_hive_experiment, union_arm
 from agh.hive_rule import MechanicalWorker
