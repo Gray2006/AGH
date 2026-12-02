@@ -20,6 +20,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 
 from .hive import Frame, GestaltReading
+from .hive_order import order_items
 
 _IDENT = re.compile(r"[A-Za-z_][A-Za-z0-9_.]{2,}")
 #: 中文按**非中文**切块，而不是贪婪匹配整段——贪婪匹配会跨过标识符，
@@ -439,6 +440,17 @@ class MechanicalWorker:
             chosen, ground = self._longest(sents, items)
         elif frame.mode == "quote":
             chosen, ground = self._quoted(material, items)
+        elif frame.mode == "order":
+            # 次序视角：判「谁必须先发生」，判据是强制先后标记（必须先/才能/
+            # 一旦/否则），不是频次。它与 chain 的差别不是换个排序，
+            # 而是换了个问题：chain 问「主干是哪条路」，order 问「哪一步换了
+            # 顺序就崩」。
+            #
+            # 这个分支曾经加过又丢了——`git stash push agh/hive_rule.py`
+            # 回退动词表实验时把它一起带走了，于是 mode="order" 一路落到
+            # 下面的 else（_figure_ground）。表现是 order 与 figure-ground
+            # 的分数**完全相同**、独占项恒为 0。
+            chosen, ground = order_items(material, items)
         else:
             chosen, ground = self._figure_ground(sents, items)
         gaps = self._gaps(sents, items)
