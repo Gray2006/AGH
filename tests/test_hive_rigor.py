@@ -79,18 +79,31 @@ def test_score_mode_gives_finite_rho() -> None:
     assert report.k_eff is not None
 
 
-def test_rho_not_identifiable_on_eight_cases() -> None:
-    """扣不扣难度均值给出相反结论 → 必须报「不可识别」，不许报单一答案。
+def test_rho_is_identifiable_after_extraction_fix() -> None:
+    """抽词修好后，ρ 从「不可识别」变成可识别——这是实打实的进步，不是放宽标准。
 
-    这是本模块最重要的诚实性约束：8 题上 ρ 的估计量不是不变统计量，
-    硬报一个数就是在编。
+    v5.0 时机械格子在 8 题上**全部为 0 分**，错误向量是常量，相关系数无定义，
+    所以当时只能报 `identifiable=False`。
+
+    修掉 `extract_items` 的贪婪匹配 bug（关键项抽不出来）之后，格子开始有对有错，
+    错误向量有方差，ρ 才成为可估计的量。这里锁住的是「抽词坏了就会退回不可识别」：
+    如果哪天 extract_items 又被改坏，这个测试会红。
     """
     report = frame_error_correlation(list(CASES))
-    assert report.identifiable is False
-    assert "不可识别" in report.verdict
-    # 两种建模确实给出相反判断
-    assert (report.k_eff or 0) >= 2.0
-    assert report.rho_raw is not None and report.rho_raw > 0.5
+    assert report.identifiable is True
+    assert report.rho_mean is not None
+    assert report.k_eff is not None
+    # ρ 可识别时，verdict 不能再说「不可识别」
+    assert "不可识别" not in report.verdict
+
+
+def test_rho_detects_high_correlation_as_degenerate() -> None:
+    """ρ 高时 K_eff 必须掉下来：这是「蜂巢退化成换皮 SC」的判据。"""
+    from agh.hive_rigor import k_effective
+
+    # ρ=0.8, K=5 → K_eff = 5/(1+4*0.8) = 1.39
+    assert abs(k_effective(5, 0.8) - 5 / (1 + 4 * 0.8)) < 1e-9
+    assert k_effective(5, 0.8) < 2.0
 
 
 def test_centering_removes_difficulty_confound() -> None:
@@ -146,9 +159,16 @@ def test_readiness_blocks_small_case_set() -> None:
     assert any("门槛 30" in b for b in report.blockers)
 
 
-def test_readiness_blocks_unidentifiable_correlation() -> None:
+def test_readiness_no_longer_blocked_by_correlation() -> None:
+    """抽词修好后 ρ 可识别，阻塞项只剩题库规模。
+
+    这条守着「阻塞项是事实，不是常驻文案」：ρ 修好了就该从清单里消失，
+    否则体检报告会永远挂着同一句警告，读者也就不再看了。
+    """
     report = readiness_check(list(CASES))
-    assert any("ρ 不可识别" in b for b in report.blockers)
+    assert not report.ready
+    assert not any("ρ 不可识别" in b for b in report.blockers)
+    assert all("门槛 30" in b for b in report.blockers)
 
 
 def test_readiness_serialises_with_both_rho_estimates() -> None:
@@ -156,7 +176,7 @@ def test_readiness_serialises_with_both_rho_estimates() -> None:
     corr = payload["correlation"]
     assert corr["rho_mean"] is not None
     assert corr["rho_raw"] is not None
-    assert corr["identifiable"] is False
+    assert corr["identifiable"] is True
     assert len(payload["ladder"]) == 4
 
 

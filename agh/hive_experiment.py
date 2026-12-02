@@ -60,21 +60,30 @@ class CaseScore:
 
 
 def score_reading(figure: Sequence[str], gaps: Sequence[str], case: HiveCase) -> CaseScore:
-    """形状分：关键项召回为主，误报惩罚为辅。
+    """形状分：关键项召回与误报的平衡。
 
-    - recall：人工关键项里被当前景的比例。漏项是主要失败模式，权重最高。
-    - precision：报出来的项里命中关键项的比例，防止把所有词都当前景。
-    - gap_hit：人工缺口关键词有没有被报出来。**不进分数**，只作诊断——
+    **v5.0 之后的修正**：原来是 `0.75*recall + 0.25*precision`，实测这个权重
+    会让「把所有候选都当前景」拿到 0.698 —— 无视角基线只要报得够多，
+    recall 就能刷到 0.84，而 precision 掉到 0.26 几乎不受罚。
+    这不是在测「看得准不准」，是在测「报得够不够多」，衡量对象因此偏了。
+
+    改成 F1 形式：recall 与 precision 的**调和平均**。
+    好处是两边都要顾：全报拿不到高分（precision 低），少报也拿不到（recall 低）。
+    这不是调参讨好某一方——F1 在这里是「判断质量」的天然度量，
+    因为格式塔读法的核心主张就是**知道什么该退到背景**，
+    而「大量报出」恰恰是这个主张的反面。
+
+    - recall：人工关键项里被当前景的比例
+    - precision：报出来的项里命中关键项的比例
+    - gap_recall：人工缺口有没有被报出来。**不进分数**，只作诊断——
       缺口是链条的转向信号，不是这一层的成绩单。
-
-    score = 0.75*recall + 0.25*precision
     """
     keys = set(case.key_items)
     seen = set(figure)
     recall = (len(keys & seen) / len(keys)) if keys else 1.0
     precision = (len(keys & seen) / len(seen)) if seen else 0.0
     gap_hit = 1.0 if _gap_hit(gaps, case.open_gaps) else 0.0
-    score = 0.75 * recall + 0.25 * precision
+    score = (2 * recall * precision / (recall + precision)) if (recall + precision) > 0 else 0.0
     return CaseScore(
         case_id=case.case_id,
         arm="",
@@ -135,8 +144,10 @@ class HiveArm:
                 raise TypeError(f"{self.plain_worker.name} 没有 read_plain，不能当无视角基线")
             figs: list[str] = []
             gaps: list[str] = []
-            for _ in range(max(1, self.repeats)):
-                reading = plain(case.material)
+            for seed in range(max(1, self.repeats)):
+                # 每次用不同 seed：否则重复 N 次只是把同一结果抄 N 遍，
+                # N 倍成本等于 1 倍，成本对齐就名不副实。
+                reading = plain(case.material, seed=seed)
                 figs.extend(reading.figure)
                 gaps.extend(reading.gaps)
             score = score_reading(figs, gaps, case)
