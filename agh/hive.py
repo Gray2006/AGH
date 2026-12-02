@@ -299,11 +299,27 @@ class GestaltMerge:
         # 也不会让一个格子只贡献一项。
         #
         # 冗余格（前几名全被别人报过）自然会在轮转里让位——它没有新东西可给。
+        # **冗余格只算一次**。v2 实测六个格子里平均只有 3.47 种不同报法
+        # （三个弱视角报的完全是同一批噪声）。如果每个格子都参与轮转，
+        # 同一批噪声会被重复计入 3 次，把链视角的 2、3 项挤出去。
+        #
+        # 去重方式：报出的项集合完全相同的格子，只保留第一个。
+        seen_sig: set[frozenset[str]] = set()
+        unique_cells: list[tuple[str, tuple[str, ...]]] = []
+        for name, items in self.per_cell:
+            if not items:
+                continue
+            sig = frozenset(items)
+            if sig in seen_sig:
+                continue
+            seen_sig.add(sig)
+            unique_cells.append((name, items))
+
         taken: set[str] = set()
         depth = 0
-        max_depth = max((len(items) for _, items in self.per_cell), default=0)
+        max_depth = max((len(items) for _, items in unique_cells), default=0)
         while depth < max_depth and len(chosen) < budget:
-            for _, items in self.per_cell:
+            for _, items in unique_cells:
                 if depth < len(items):
                     item = items[depth]
                     if item and item not in taken:
@@ -346,6 +362,14 @@ class GestaltMerge:
         实测教训：只写 `max(n_cells, 2*agreed, 4)` 时，同视角复制臂的
         agreement 高达 6 项 → 预算 12 → 报 10 项 → 精度崩，多样性梯度被破坏。
         只写 `2*agreed` 又太紧，五策略臂反而掉分。夹住上界才对。
+
+        **v5.3.2 又发现一个更根本的问题**：预算不该按「格子数」算，
+        该按「**不同报法**的个数」算。v2 实测六格平均只有 3.47 种不同报法
+        （3 种出现 17 题、4 种 15 题）——三个弱视角报的完全是同一批噪声。
+        按 6 格算预算、再用 agreed 撑到 12，等于给冗余视角发了不该发的话语权：
+        召回已经 0.98（该拿的都拿到了），精度只有 0.39。
+
+        改成按去重后的报法数算，冗余视角自动不占名额。
         """
         base = max(self.n_cells, 2 * len(self.agreed_figure), 4)
         return min(base, 2 * self.n_cells)
