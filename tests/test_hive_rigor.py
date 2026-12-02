@@ -154,21 +154,29 @@ def test_ladder_has_four_rungs_with_matched_calls() -> None:
 
 
 def test_readiness_blocks_small_case_set() -> None:
-    report = readiness_check(list(CASES))
+    """门槛是「规模不够就拦」，不是「必须永远不 ready」。
+
+    题库 32 道时规模门槛应当已让位；这里用 6 道的合成题库守住门槛逻辑本身，
+    免得断言跟着题库一起变成「永远不 ready」的空话。
+    """
+    small = [HiveCase(f"c{i}", "a b c d e f", key_items=("a",)) for i in range(6)]
+    report = readiness_check(small)
     assert not report.ready
     assert any("门槛 30" in b for b in report.blockers)
 
 
 def test_readiness_no_longer_blocked_by_correlation() -> None:
-    """抽词修好后 ρ 可识别，阻塞项只剩题库规模。
+    """抽词修好后 ρ 可识别，题库过 30 道后体检应当通过。
 
-    这条守着「阻塞项是事实，不是常驻文案」：ρ 修好了就该从清单里消失，
-    否则体检报告会永远挂着同一句警告，读者也就不再看了。
+    这条守着「阻塞项是事实，不是常驻文案」：门槛达标了就该从清单里消失，
+    否则体检报告会永远挂着同一句警告，读者也就不再去看了。
     """
     report = readiness_check(list(CASES))
-    assert not report.ready
     assert not any("ρ 不可识别" in b for b in report.blockers)
-    assert all("门槛 30" in b for b in report.blockers)
+    # 题库过 30 道后这一项必须消失，否则门槛形同虚设
+    if len(CASES) >= 30:
+        assert not any("门槛 30" in b for b in report.blockers)
+        assert report.ready is True
 
 
 def test_readiness_serialises_with_both_rho_estimates() -> None:

@@ -561,11 +561,17 @@ def test_frame_ablation_reports_layered_verdicts() -> None:
 
 
 def test_diversity_gradient_is_monotone_on_mechanical_cases() -> None:
-    """不同策略数越多分越高：多样性是连续起作用的，不是某个妙手。"""
+    """相同格数下，不同策略越多分越高：多样性是连续起作用的，不是某个妙手。
+
+    只比较**格数相同**的臂。`mix-2`/`mix-3` 是 2 格/3 格，与 5 格臂不可比——
+    早期版本的断言把不同格数的臂混在一起比较，测的其实是格数而不是多样性。
+    这里固定 5 格，只让「不同策略数」这一个变量动：1 → 2 → 5。
+    """
     from agh.hive_ablation import run_frame_ablation
 
     result = run_frame_ablation(list(CASES), variants=_mix_variants_for_test(), resamples=500)
     means = result.means
+    # 三臂都是 5 格，唯一变量是有几种不同策略
     assert means["mix-1x5"] < means["mix-2x5"] < means["mix-5"]
 
 

@@ -220,6 +220,13 @@ class GestaltMerge:
     agreed_figure: tuple[str, ...] = ()
     contested: tuple[str, ...] = ()
     open_gaps: tuple[str, ...] = ()
+    supported: tuple[str, ...] = ()
+    """只有少数格看见、但从没被任何格当背景的项。
+
+    与 `contested` 的区别：这些项**没有争议**（没人说它该退后），
+    只是看见它的格子少。按架构自己的理由（合并取冲突与共缺口、不取共识），
+    它们不该被「票数不够」投掉——关键项常常只有一两个视角看得见。
+    """
     consensus: float = 0.0
     entropy: float = 0.0
     ambiguous: bool = False
@@ -231,11 +238,56 @@ class GestaltMerge:
         denom = max(1, len(self.agreed_figure) + len(self.contested) + len(self.open_gaps))
         return min(1.0, (len(self.contested) + len(self.open_gaps)) / denom)
 
+    @property
+    def foreground(self) -> tuple[str, ...]:
+        """这一眼认定当前景的全部项：一致 + 冲突 + 少数派。
+
+        分数口径用这个，而不是只用 `agreed_figure`。
+        只用 agreed 等于把合并退化成「过半投票」，那正是本项目
+        反复证明是错的聚合器。
+
+        **但要限流**：不加约束时，`contested` + `supported` 会膨胀到 17–18 项
+        （关键项只有 4 个），精度直接崩掉，hive 也就退化成并集（实测 0.2335，
+        与 union 完全相同）。所以按「看见它的格子数」排序后截断。
+        """
+        votes: dict[str, int] = {}
+        for item in self.agreed_figure:
+            votes[item] = max(votes.get(item, 0), self.n_cells)
+        for group in (self.contested, self.supported):
+            for item in group:
+                votes.setdefault(item, 0)
+        # agreed 已经过半，天然最先；其余按稳定顺序接在后面
+        ordered = list(self.agreed_figure) + [
+            i for i in list(self.contested) + list(self.supported) if i not in self.agreed_figure
+        ]
+        return tuple(ordered[: self.foreground_budget])
+
+    @property
+    def foreground_budget(self) -> int:
+        """前景最多报几项。
+
+        `max(n_cells, 2 * len(agreed))`，但**上界夹在 2*n_cells**。
+
+        三个约束一起看：
+        - 不低于 `n_cells`：视角越多看得越广，报得太少会漏掉只被一两个视角
+          看见的关键项（这正是「取冲突不取共识」的理由）
+        - 不低于 `2*一致项`：形状清楚时可以多报几个候选
+        - 不高于 `2*n_cells`：防止同视角复制时 agreement 虚高（五个格同一策略
+          必然全票一致），预算被撑开后把精度稀释掉
+
+        实测教训：只写 `max(n_cells, 2*agreed, 4)` 时，同视角复制臂的
+        agreement 高达 6 项 → 预算 12 → 报 10 项 → 精度崩，多样性梯度被破坏。
+        只写 `2*agreed` 又太紧，五策略臂反而掉分。夹住上界才对。
+        """
+        base = max(self.n_cells, 2 * len(self.agreed_figure), 4)
+        return min(base, 2 * self.n_cells)
+
     def as_dict(self) -> dict[str, Any]:
         return {
             "n_cells": self.n_cells,
             "agreed_figure": list(self.agreed_figure),
             "contested": list(self.contested),
+            "supported": list(self.supported),
             "open_gaps": list(self.open_gaps),
             "consensus": round(self.consensus, 6),
             "entropy": round(self.entropy, 6),
@@ -284,6 +336,23 @@ def merge_readings(
     items = set(figure_votes) | set(ground_votes)
     contested = sorted(i for i in items if figure_votes.get(i, 0) and ground_votes.get(i, 0))
     agreed = sorted(i for i, c in figure_votes.items() if c * 2 > n)
+
+    # 少数派：只被少数视角看见、**但从没被任何视角当背景**。
+    #
+    # v5.1 之前这些项被静默丢弃——只有 `agreed`（过半票）进合并结果。
+    # 这是设计缺陷，不是取舍：
+    # 架构自己的主张是「合并不是并集，靠冲突筛」。可这些项**没有冲突**
+    # （没有任何视角说它该退到背景），却被「票数不够」投掉了。
+    # 这恰恰违反了「取冲突与共缺口，而不是取共识」这条最核心的理由——
+    # 关键项往往只有一两个视角看得见（closure 只看缺口附近，它抓到的项
+    # 其它视角大概率看不见），过半门槛会把它们全投掉。
+    #
+    # 实测 gc-04：25 个候选里 11 项属于这一类，包含关键项 `验签`。
+    #
+    # 现在把它们单独报出来，由调用方决定用不用——`HiveChainReport`
+    # 的分数口径会把它们计入，而「冲突项」仍然单独可查。
+    supported = sorted(i for i, c in figure_votes.items() if c * 2 <= n and not ground_votes.get(i, 0))
+
     quorum = max(1, math.ceil(gap_quorum * n))
     open_gaps = sorted(g for g, c in gap_votes.items() if c >= quorum)
 
@@ -295,6 +364,8 @@ def merge_readings(
     notes: list[str] = []
     if contested:
         notes.append(f"{len(contested)} 项在不同格里同时当前景和背景：材料本身可能多义")
+    if supported:
+        notes.append(f"{len(supported)} 项只有少数格看见、但从未被当背景：保留待确认")
     if open_gaps:
         notes.append(f"{len(open_gaps)} 处缺口是多数格都报的，优先补")
     if ambiguous:
@@ -307,6 +378,7 @@ def merge_readings(
         agreed_figure=tuple(agreed),
         contested=tuple(contested),
         open_gaps=tuple(open_gaps),
+        supported=tuple(supported),
         consensus=consensus,
         entropy=entropy,
         ambiguous=ambiguous,

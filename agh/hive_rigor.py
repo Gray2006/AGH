@@ -411,15 +411,20 @@ def readiness_check(
     notes.append("阶梯已定义，但真跑需要接模型；规则格子只能验证链路")
     notes.append("未做：视角 vs 模型的交叉验证（同一视角换个模型，误差是否还相关）")
 
-    # 仪器校准：ρ 这条路本身已经走不通，必须在这里说清楚
+    # 仪器校准：ρ 这条路的分辨率有一处硬限制，必须在这里说清楚。
+    #
+    # 注意措辞，不要写成「ρ 不可测」——真实数据上它是可识别的（见 corr）。
+    # 准确的说法是：**ρ 的绝对值不能用来做跨题库比较**，因为它与题目难度
+    # 这个共同成分混在一起，仪器往合成数据注入已知 ρ 也估不回真值。
     from .hive_calibration import instrument_report
 
     inst = instrument_report(seed=0)
     if not inst["usable"]:
         notes.append(
-            "ρ 仪器不可用（见 hive_calibration.instrument_report）："
+            "ρ 的绝对值受难度混杂（见 hive_calibration.instrument_report）："
             f"即便 40 题、120 次重复，注入 ρ=0 仍被估成 {inst['recovery'][0]['recovered_mean']:+.3f}。"
-            "题目难度与视角共同成分不可分，加题修不好。K_eff 不可测——不要引用任何 ρ 数值。"
+            "所以这里报的 ρ 只能用于**同一题库内的相对比较**（例如换视角前后），"
+            "不能与论文里的 ρ、或别的题库的 ρ 直接比大小。K_eff 同此。"
         )
 
     del cfg  # 目前只用默认配置，保留参数位以便后续按配置测

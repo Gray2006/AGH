@@ -180,7 +180,9 @@ class HiveArm:
         else:
             report = run_hive_chain(case.material, self.workers, frames=self.frames, cfg=self.cfg)
             final = report.final
-            figure = list(final.agreed_figure) + list(final.contested)
+            # 用 foreground 而不是 agreed+contested：后者会把「只被少数
+            # 视角看见、但没有争议」的项丢掉，那等于偷偷退化成过半投票
+            figure = list(final.foreground)
             score = score_reading(figure, final.open_gaps, case)
         return CaseScore(**{**score.__dict__, "arm": self.name})
 

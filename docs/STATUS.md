@@ -1,4 +1,4 @@
-# AGH 状态交接（v5.0.0，2026-12-02）
+# AGH 状态交接（v5.2.0，2026-12-02）
 
 > 新会话先读这个文件，再读 `README.md` 的「版本与兼容」与 `memory/agh.md`。
 
@@ -9,7 +9,7 @@
 
 ## 当前版本
 
-- v5.0.0，`556 passed + 1 skipped`（NATS 在 CI 跑），ruff 干净，mypy 67 文件零错误
+- v5.2.0，`595 passed + 1 skipped`（NATS 在 CI 跑），ruff 干净，mypy 71 文件零错误
 - 仓库 <https://github.com/Gray2006/AGH>，CI 双版本绿
 - 依赖：pydantic v2、numpy、jsonschema、cryptography；Python 3.12+
 - 自动异常检查（v3.5.0）：`agh/anomaly.py` 四条统计规则，报告出「自动发现」
@@ -19,15 +19,19 @@
 - **AGI 架构换向（v4.0.0）**：格式塔蜂巢思维链路；`agh/hive*.py` + `agh hive` 子命令；
   架构与数字见 `docs/gestalt-hive.md`
 - **视角消融 + 两条硬前提（v5.0.0）**：`agh/hive_ablation.py` + `agh/hive_rigor.py`；
-  结论「赢在多视角+筛，不在格式塔五个名字」；投票基线是错的聚合器；
-  `readiness.ready = False`（题库 8 道 < 30、ρ 无法估计）。
+  结论「赢在多视角+筛，不在格式塔五个名字」；投票基线是错的聚合器。
   见 `docs/gestalt-hive-ablation.md` 与 `docs/gestalt-multiview-litreview.md`
+- **抽词修复（v5.1.0）**：`extract_items` 抽不出项（gc-07 0/4 → 30/30），
+  修好后 ρ 才可识别。见 `docs/gestalt-hive-extraction-fix.md`
+- **视角可学（v5.2.0）**：`agh/hive_learning.py`；k=2 留一法 +0.1038；
+  题库扩到 32 道，`readiness.ready=True`；hive vs sc5 +0.0851（p=0.0082，
+  Holm 校正后不显著）。见 `docs/gestalt-hive-learning.md`
 
 ## 能跑什么
 
 ```bash
 pip install -e ".[dev]"
-python -m pytest                    # 556 passed, 1 skipped
+python -m pytest                    # 595 passed, 1 skipped
 python -m agh hive --case gc-02      # 格式塔蜂巢链路：单题逐格读法
 python -m agh hive --compare --union --per-frame   # 四类臂对照实验（零 token）
 python -m agh hive --compare --votes               # 加上多数投票 / 全票基线
