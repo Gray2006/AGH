@@ -445,6 +445,17 @@ def readiness_check(
     notes.append("阶梯已定义，但真跑需要接模型；规则格子只能验证链路")
     notes.append("未做：视角 vs 模型的交叉验证（同一视角换个模型，误差是否还相关）")
 
+    # 仪器校准：ρ 这条路本身已经走不通，必须在这里说清楚
+    from .hive_calibration import instrument_report
+
+    inst = instrument_report(seed=0)
+    if not inst["usable"]:
+        notes.append(
+            "ρ 仪器不可用（见 hive_calibration.instrument_report）："
+            f"即便 40 题、120 次重复，注入 ρ=0 仍被估成 {inst['recovery'][0]['recovered_mean']:+.3f}。"
+            "题目难度与视角共同成分不可分，加题修不好。K_eff 不可测——不要引用任何 ρ 数值。"
+        )
+
     del cfg  # 目前只用默认配置，保留参数位以便后续按配置测
     return ReadinessReport(
         correlation=corr,
