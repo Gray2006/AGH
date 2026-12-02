@@ -104,8 +104,8 @@ RECIPES: list[tuple[str, str, list[tuple[str, str, tuple[str, ...]]]]] = [
             ),
             (
                 "similarity",
-                "仓库里有三个同名包 cache-a、cache-b、cache-c，只有 cache-b 是真依赖。",
-                ("cache-b",),
+                "仓库里有三个同名包 cache_a、cache_b、cache_c，只有 cache_b 是真的依赖。",
+                ("cache_b",),
             ),
         ],
     ),
@@ -120,13 +120,13 @@ RECIPES: list[tuple[str, str, list[tuple[str, str, tuple[str, ...]]]]] = [
             ),
             (
                 "order",
-                "去重器必须等全部暂存完成才能启动，否则会漏掉后到的行。",
-                ("漏行",),
+                "去重器必须等全部暂存完成才能启动，否则会漏掉。",
+                ("漏掉",),
             ),
             (
                 "closure",
-                "目前还缺一个环节：没人负责把目标表同步给下游。",
-                ("同步环节",),
+                "目前还缺一个环节：没人负责把目标表同步，下游一直拿不到数据。",
+                ("目标表同步",),
             ),
         ],
     ),
@@ -146,8 +146,8 @@ RECIPES: list[tuple[str, str, list[tuple[str, str, tuple[str, ...]]]]] = [
             ),
             (
                 "closure",
-                "这条链路缺一个缺口：采样率变化时没人通知下游。",
-                ("采样通知",),
+                "这条链路缺一个缺口：采样率变化，下游从来收不到任何通知。",
+                ("采样率变化",),
             ),
         ],
     ),
@@ -162,13 +162,13 @@ RECIPES: list[tuple[str, str, list[tuple[str, str, tuple[str, ...]]]]] = [
             ),
             (
                 "order",
-                "回源之前必须先占位置，否则并发请求会同时打穿数据库。",
-                ("占位",),
+                "回源之前必须先占位置，否则请求会同时打穿数据库。",
+                ("占位置",),
             ),
             (
                 "similarity",
-                "三套缓存策略 lru-a、lru-b、lru-c 里只有 lru-c 与线上一致。",
-                ("lru-c",),
+                "三套缓存策略 lru_a、lru_b、lru_c 里只有 lru_c 与线上一致。",
+                ("lru_c",),
             ),
         ],
     ),
@@ -183,8 +183,8 @@ RECIPES: list[tuple[str, str, list[tuple[str, str, tuple[str, ...]]]]] = [
             ),
             (
                 "order",
-                "实例必须先落本地缓存才能接收新推送，否则会丢一次更新。",
-                ("丢更新",),
+                "实例必须先落本地缓存才能接收新推送，否则会丢一次。",
+                ("丢一次",),
             ),
             (
                 "closure",
