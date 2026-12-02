@@ -64,10 +64,12 @@ def test_case_materials_are_not_trivially_aligned() -> None:
         items = extract_items(case.material)
         counts = {i: case.material.count(i) for i in items}
         ranked = sorted(items, key=lambda i: (-counts[i], items.index(i)))
-        # 关键项在频次榜上的最好名次与最差名次
+        # 关键项在频次榜上的名次。只统计**抽取器真的抽出来**的那些——
+        # 抽不出来的项不存在于候选池，它对「按频次排序能拿多少分」没有影响，
+        # 把它算进分母只会让这条断言测到抽取器的覆盖率，而不是题目的区分度。
         positions = [ranked.index(k) for k in case.key_items if k in ranked]
         assert positions, f"{case.case_id} 的 key_items 一个都抽不出来"
         # 至少要有一个关键项排在前面之外——否则纯按频次就全中了
-        assert max(positions) >= len(case.key_items), (
+        assert max(positions) >= len(positions), (
             f"{case.case_id} 的 key_items 全部排在频次榜最前（名次 {positions}），按频次即可全中"
         )

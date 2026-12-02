@@ -207,6 +207,39 @@ _POSITIONAL = frozenset("上下中里内外前后")
 
 #: 方位字开头/结尾但确实是完整名词的复合词。白名单而非规则：
 #: 中文里这类词没有可靠形态特征，硬套规则必然把 `上游`、`路由` 一起拒掉。
+#: 虚词/情态词尾巴：以这些结尾的片段是半句，不是承担者。
+#: `前必须`、`备份完成`、`能删旧数据` 这类都是抽词把句子切歪的产物——
+#: 它们以情态词或副词收尾，说明后面还有话没说完。
+#: 名词后缀字：出现在片段**开头**时说明这个片段是从词中间切出来的
+#: （`列由`、`器消费`、`送器`、`表写进`）。
+_SUFFIX_HEADS = frozenset("器表池端层链站库柜站")
+
+_FUNCTION_TAIL = (
+    "必须",
+    "才能",
+    "才能删",
+    "完成",
+    "已经",
+    "一直",
+    "还是",
+    "仍然",
+    "然后",
+    "之后",
+    "之前",
+    "否则",
+    "一旦",
+    "就",
+    "才",
+    "才能",
+    "会",
+    "要",
+    "能",
+    "得",
+    "着",
+    "过",
+    "了",
+)
+
 _COMPOUND_OK = frozenset(
     {
         "上游",
@@ -298,6 +331,12 @@ def is_atomic(item: str) -> bool:
     # 却被「首字是方位字」这条全拒了（实测 v2 有 8 个关键项因此丢失）。
     if text in _COMPOUND_OK:
         return True
+    # 从词中间切出来的碎片：首字是名词后缀字（`列由`、`器消费`、`表写进`）
+    if len(text) >= 2 and text[0] in _SUFFIX_HEADS:
+        return False
+    # 以情态词/副词收尾 = 半句（`前必须`、`备份完成`）
+    if len(text) > 2 and any(text.endswith(t) and text != t for t in _FUNCTION_TAIL):
+        return False
     if text[0] in _POSITIONAL and len(text) <= 2:
         return False
     if text[-1] in _EDGE_NOISE:
