@@ -1,4 +1,4 @@
-# AGH 状态交接（v4.0.0，2026-12-02）
+# AGH 状态交接（v5.0.0，2026-12-02）
 
 > 新会话先读这个文件，再读 `README.md` 的「版本与兼容」与 `memory/agh.md`。
 
@@ -9,7 +9,7 @@
 
 ## 当前版本
 
-- v4.0.0，`528 passed + 1 skipped`（NATS 在 CI 跑），ruff 干净，mypy 65 文件零错误
+- v5.0.0，`556 passed + 1 skipped`（NATS 在 CI 跑），ruff 干净，mypy 67 文件零错误
 - 仓库 <https://github.com/Gray2006/AGH>，CI 双版本绿
 - 依赖：pydantic v2、numpy、jsonschema、cryptography；Python 3.12+
 - 自动异常检查（v3.5.0）：`agh/anomaly.py` 四条统计规则，报告出「自动发现」
@@ -18,14 +18,21 @@
 - **AGI 阶段 1（v3.8.0）**：click 上 10 道题，基线 9/10（90%，上界）；三条泄漏已记录，容器隔离是下一步前提
 - **AGI 架构换向（v4.0.0）**：格式塔蜂巢思维链路；`agh/hive*.py` + `agh hive` 子命令；
   架构与数字见 `docs/gestalt-hive.md`
+- **视角消融 + 两条硬前提（v5.0.0）**：`agh/hive_ablation.py` + `agh/hive_rigor.py`；
+  结论「赢在多视角+筛，不在格式塔五个名字」；投票基线是错的聚合器；
+  `readiness.ready = False`（题库 8 道 < 30、ρ 无法估计）。
+  见 `docs/gestalt-hive-ablation.md` 与 `docs/gestalt-multiview-litreview.md`
 
 ## 能跑什么
 
 ```bash
 pip install -e ".[dev]"
-python -m pytest                    # 528 passed, 1 skipped
+python -m pytest                    # 556 passed, 1 skipped
 python -m agh hive --case gc-02      # 格式塔蜂巢链路：单题逐格读法
 python -m agh hive --compare --union --per-frame   # 四类臂对照实验（零 token）
+python -m agh hive --compare --votes               # 加上多数投票 / 全票基线
+python -m agh hive --ablate                        # 视角消融：换视角/换名/打乱/同视角复制
+python -m agh hive --ready                         # 体检：误差相关 ρ、K_eff、阻塞项
 python -m agh run                   # M0 垂直切片
 python -m agh experiment --seeds 50
 python -m agh ablation --seeds 30
