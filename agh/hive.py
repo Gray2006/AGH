@@ -370,9 +370,33 @@ class GestaltMerge:
         召回已经 0.98（该拿的都拿到了），精度只有 0.39。
 
         改成按去重后的报法数算，冗余视角自动不占名额。
+
+        **v5.6 实测补充（v3 题库，8 题）**：把预算换成「每视角 k 项」扫 k=1..6，
+        **没有任何 k 能让「加视角」单调变好**：
+
+            k=2  两格最好 0.3299  三格最好 0.3664  七格 0.2317
+            k=3  两格最好 0.3787  三格最好 0.3673  七格 0.2064
+
+        说明「加视角掉分」不是预算参数问题，是视角质量问题——五个格式塔
+        视角本质是同一个运算（按某字面指标排序取前 N），换的只是指标名。
+        所以这个公式**保持原样**，没有改成每视角 k 项：它救不了问题，
+        改了只会让既有数字全部失去可比性。
+
+        见 `docs/gestalt-hive-budget-sweep.md`。
         """
         base = max(self.n_cells, 2 * len(self.agreed_figure), 4)
         return min(base, 2 * self.n_cells)
+
+    @property
+    def distinct_report_count(self) -> int:
+        """有几个格子报了**互不相同**的项集合。
+
+        v2 实测六格平均只有 3.47 种不同报法——三个弱视角报的是同一批噪声。
+        这个数可以用来诊断「冗余视角」：distinct 远小于 n_cells，
+        说明合并里有一半名额发给了重复的意见。
+        """
+        sigs = {items for _name, items in self.per_cell}
+        return len(sigs)
 
     def as_dict(self) -> dict[str, Any]:
         return {
