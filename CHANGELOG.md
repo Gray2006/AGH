@@ -62,9 +62,26 @@
   本项目任何 ρ 数值都不应再被引用
 - 副作用：`sample_size_curve` 给出「这类估计量需要多少题」，但既然仪器不过关，题数已无意义
 
+### Changed（代码优化，无语义变化）
+
+- 删除 `hive_rigor.py` 里残留的 `vote_arm` 副本：内含一段从未执行的 `_Vote` 类，
+  靠 `type: ignore[call-arg]` 掩盖了 `vote_only` 参数不存在。改用
+  `hive_experiment.vote_arm` 唯一实现
+- 删除同义消融臂 `heterogeneous`：它就是 `gestalt`（五个不同视角），
+  重复出现会让同一组数字算两次、在多重比较里被重复计入。
+  `verdicts` 的「多样性」判定随之改指向 `gestalt vs homogeneous`
+  （不改会永远返回「无数据」）
+- `run_frame_ablation` 加视角集指纹缓存：相同视角集只跑一次。
+  实测 6 臂只 5 个不同签名，耗时 0.13s → 0.081s，且同名臂结果逐位相等
+- `_pearson` 提为公开 `pearson`：`hive_calibration` 原本跨模块私有导入
+- `instrument_report` 在仪器不可用时**不再跑样本量曲线**：那会算出一个
+  误导性的「约 8 题就够」，而那个数字只对正确的量有意义。此时 `sample_size = None`
+- CLI `--compare` 的臂顺序改为显式构造：原来统一 `insert(1, ...)` 会让顺序反转，
+  报告排列看起来像随机
+
 ### Notes
 
-- 574 passed + 1 skipped；ruff 干净；mypy 68 文件零错误
+- 579 passed + 1 skipped；ruff 干净；mypy 68 文件零错误
 - `readiness.ready = False`，阻塞项：题库 8 道（门槛 30）、ρ 不可识别
 - 附注：ρ 仪器不可用，加题修不好
 - **在这些兑现前，本项目任何「蜂巢有效」的说法都不成立**

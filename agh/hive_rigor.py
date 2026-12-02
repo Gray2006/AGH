@@ -25,7 +25,7 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from .hive import FRAMES, Frame, HiveConfig
-from .hive_experiment import HiveArm, HiveCase, score_reading
+from .hive_experiment import HiveCase, score_reading
 from .hive_rule import MechanicalWorker
 
 # --------------------------------------------------------------------------
@@ -69,8 +69,13 @@ class CorrelationReport:
         }
 
 
-def _pearson(a: Sequence[float], b: Sequence[float]) -> float | None:
-    """两个实数向量的 Pearson 相关。任一向量方差为 0 时返回 None。"""
+def pearson(a: Sequence[float], b: Sequence[float]) -> float | None:
+    """两个实数向量的 Pearson 相关。任一向量方差为 0 时返回 None。
+
+    公开而非下划线私有：`hive_calibration` 要用它做仪器自检，
+    跨模块私有导入是坏味道。返回 None 而非 0 的约定同样适用于调用方——
+    常量向量的相关无定义，报 0 会伪造出「完全独立」。
+    """
     n = len(a)
     if n < 3:
         return None
@@ -123,7 +128,7 @@ def score_correlation(
     degenerate = [n for n, vec in per_frame.items() if max(vec) == min(vec)]
     for i, a in enumerate(names):
         for b in names[i + 1 :]:
-            rho = _pearson(per_frame[a], per_frame[b])
+            rho = pearson(per_frame[a], per_frame[b])
             pairs.append({"a": a, "b": b, "rho": None if rho is None else round(rho, 6)})
     rhos = [p["rho"] for p in pairs if p["rho"] is not None]
     return (sum(rhos) / len(rhos) if rhos else None), pairs, degenerate
@@ -343,45 +348,6 @@ class LadderRung:
         }
 
 
-def vote_arm(name: str, worker: MechanicalWorker, frames: Sequence[Frame] = FRAMES) -> HiveArm:
-    """多数投票基线：所有视角都跑，逐项统计票数，过半当前景。
-
-    这是反证文献里单独解释几乎全部增益的那个因子。必须进对照组。
-    """
-
-    class _Vote:
-        def __init__(self) -> None:
-            self.name = name
-
-        def run(self, case: HiveCase):  # type: ignore[no-untyped-def]
-            votes: dict[str, int] = {}
-            gap_votes: dict[str, int] = {}
-            n = len(frames)
-            for frame in frames:
-                reading = worker.read(case.material, frame)
-                for item in set(reading.figure):
-                    votes[item] = votes.get(item, 0) + 1
-                for gap in set(reading.gaps):
-                    gap_votes[gap] = gap_votes.get(gap, 0) + 1
-            figure = [i for i, c in votes.items() if c * 2 > n]
-            gaps = [g for g, c in gap_votes.items() if c * 2 > n]
-            score = score_reading(figure, gaps, case)
-            from .hive_experiment import CaseScore
-
-            return CaseScore(
-                case_id=score.case_id,
-                arm=name,
-                recall=score.recall,
-                gap_recall=score.gap_recall,
-                precision=score.precision,
-                score=score.score,
-            )
-
-    vote = _Vote()
-    vote.frames = frames  # type: ignore[attr-defined]
-    return HiveArm(name=name, workers=[worker], frames=frames, vote_only=True)  # type: ignore[call-arg]
-
-
 def build_ladder(k: int = 5) -> list[LadderRung]:
     """固定总调用次数的四档阶梯。k = 每题的生成预算。"""
     return [
@@ -473,5 +439,4 @@ __all__ = [
     "frame_error_correlation",
     "k_effective",
     "readiness_check",
-    "vote_arm",
 ]

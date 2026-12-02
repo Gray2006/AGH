@@ -302,15 +302,19 @@ def cmd_hive(args: argparse.Namespace) -> int:
     worker = MechanicalWorker()
 
     if args.compare:
-        arms = [plain_arm("plain", worker, repeats=1), hive_arm("hive", worker)]
+        # 顺序显式：基线 → 各对照 → 蜂巢。
+        # 原来统一用 insert(1, ...)，插在同一位置会让顺序反转（后插的在前），
+        # 报告里的排列看起来像随机，读表时容易误判。
+        arms = [plain_arm("plain", worker, repeats=1)]
         if args.union:
-            arms.insert(1, union_arm("union", worker))
+            arms.append(union_arm("union", worker))
         if args.votes:
-            arms.insert(1, unanimous_arm("unanimous", worker))
-            arms.insert(1, vote_arm("vote", worker))
+            arms.append(vote_arm("vote", worker))
+            arms.append(unanimous_arm("unanimous", worker))
         if args.per_frame:
             for frame in FRAMES:
-                arms.insert(1, single_arm(f"only-{frame.name}", worker, frame, repeats=1))
+                arms.append(single_arm(f"only-{frame.name}", worker, frame, repeats=1))
+        arms.append(hive_arm("hive", worker))
         report = run_hive_experiment(arms, list(CASES), baseline="plain")
         payload = report.as_dict()
     elif args.ablate:

@@ -22,7 +22,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass, field
 from typing import Any
 
-from .hive_rigor import _pearson  # 同包内部工具，故意复用
+from .hive_rigor import pearson
 
 # --------------------------------------------------------------------------
 # 问题一：可恢复性
@@ -143,7 +143,7 @@ def _mean_pairwise_rho(
     rhos = []
     for i in range(k):
         for j in range(i + 1, k):
-            rho = _pearson(rows[i], rows[j])
+            rho = pearson(rows[i], rows[j])
             if rho is not None:
                 rhos.append(rho)
     return sum(rhos) / len(rhos) if rhos else None
@@ -330,9 +330,11 @@ def instrument_report(
         )
         for t in targets
     ]
-    sizes = sample_size_curve(seed=seed)
     worst = max(abs(r.bias) for r in recoveries if not math.isnan(r.bias))
     usable = worst < 0.10
+    # 仪器不可用时，题数曲线没有意义（测的已经不是我们要测的量）。
+    # 之前无条件跑，白花时间还算出一个误导性的「约 8 题就够」。
+    sizes = sample_size_curve(seed=seed) if usable else None
     if usable:
         note = "估计量可恢复，可以用真实数据算 ρ。"
     else:
@@ -342,10 +344,11 @@ def instrument_report(
             "这不是样本量问题，加题不会修好它——"
             "题目难度与视角共同成分在数学上不可分，除非有外部难度标签。"
             "结论：本项目的 ρ 路线到此为止，K_eff 不可测，不要再引用任何 ρ 数值。"
+            "（因此本轮不再给「需要多少题」的估计——那个数字只对正确的量有意义。）"
         )
     return {
         "recovery": [r.as_dict() for r in recoveries],
-        "sample_size": sizes.as_dict(),
+        "sample_size": None if sizes is None else sizes.as_dict(),
         "max_abs_bias": round(worst, 6),
         "usable": usable,
         "note": note,

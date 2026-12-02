@@ -598,3 +598,42 @@ def test_homogeneous_against_strongest_cell() -> None:
         resamples=1000,
     )
     assert result.means["hetero"] > result.means["homog-best"]
+
+
+def test_default_variants_have_no_duplicate_signatures() -> None:
+    """gestalt 就是「五个不同视角」，不该再出现同义的 heterogeneous 臂。
+
+    重复臂会让同一组数字算两次、在多重比较里被重复计入，
+    而 verdicts 里若还按旧名字找，就会永远返回「无数据」。
+    """
+    from agh.hive_ablation import _arm_signature, default_variants
+
+    arms = default_variants()
+    sigs = [_arm_signature(a) for a in arms]
+    assert len(sigs) == len(set(sigs))
+    assert "heterogeneous" not in [a.name for a in arms]
+
+
+def test_diversity_verdict_is_not_missing() -> None:
+    """多样性判定必须真的落在 gestalt vs homogeneous 上，不能悬空。"""
+    from agh.hive_ablation import run_frame_ablation
+
+    result = run_frame_ablation(list(CASES), resamples=1000)
+    verdicts = result.verdicts
+    assert verdicts["多样性"] != "无数据"
+    assert "多样性" in verdicts["多样性"] or "无显著" in verdicts["多样性"]
+
+
+def test_identical_arm_sets_are_computed_once() -> None:
+    """相同视角集只跑一次：同名臂的结果必须逐位相等。"""
+    from agh.hive_ablation import AblationArm, run_frame_ablation
+
+    result = run_frame_ablation(
+        list(CASES),
+        variants=[
+            AblationArm("a", FRAMES),
+            AblationArm("b", FRAMES),
+        ],
+        resamples=500,
+    )
+    assert result.means["a"] == result.means["b"]

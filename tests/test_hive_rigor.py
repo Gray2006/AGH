@@ -256,3 +256,20 @@ def test_cli_compare_with_votes() -> None:
     from agh.cli import main
 
     assert main(["hive", "--compare", "--votes"]) == 0
+
+
+def test_cli_compare_arm_order_is_explicit(capsys: pytest.CaptureFixture[str]) -> None:
+    """对照臂顺序必须稳定：基线在前，蜂巢在后。
+
+    原来统一 insert(1, ...) 会让顺序反转，读表时容易误判谁是谁。
+    """
+    import json
+
+    from agh.cli import main
+
+    assert main(["hive", "--compare", "--union", "--votes"]) == 0
+    payload = json.loads(capsys.readouterr().out)
+    names = list(payload["means"])
+    assert names[0] == "plain"
+    assert names[-1] == "hive"
+    assert names == ["plain", "union", "vote", "unanimous", "hive"]

@@ -82,7 +82,7 @@ class AblationResult:
         else:
             out["换视角"] = "不掉分 → 机制不绑死在格式塔视角上"
 
-        div = self.delta("heterogeneous", "homogeneous")
+        div = self.delta("gestalt", "homogeneous")
         if div is None:
             out["多样性"] = "无数据"
         elif div["significant"] and div["delta_mean"] > 0:
@@ -145,6 +145,16 @@ def _run_arm(arm: AblationArm, cases: Sequence[HiveCase], worker: MechanicalWork
     return [exp_arm.run(case).score for case in cases]
 
 
+def _arm_signature(arm: AblationArm) -> tuple[tuple[str, ...], tuple[str, ...]]:
+    """视角集的指纹：名字 + 策略。
+
+    `gestalt` 与 `heterogeneous` 用的是同一套视角，指纹相同——
+    没有这一层缓存，它们会各跑一遍完整链路，白花一倍时间，
+    而且两次结果在浮点上可能不逐位相等，给后续配对比较埋隐患。
+    """
+    return (tuple(f.name for f in arm.frames), tuple(f.mode for f in arm.frames))
+
+
 def run_frame_ablation(
     cases: Sequence[HiveCase],
     *,
@@ -153,14 +163,21 @@ def run_frame_ablation(
     resamples: int = 2_000,
     max_rounds: int = 3,
 ) -> AblationResult:
-    """跑全部变体，两两配对比较，Holm 校正。"""
+    """跑全部变体，两两配对比较，Holm 校正。
+
+    相同视角集只跑一次（见 `_arm_signature`）。
+    """
     worker = worker or MechanicalWorker()
     arms = list(variants) if variants is not None else default_variants()
     cfg = HiveConfig(max_rounds=max_rounds)
 
+    cache: dict[tuple[tuple[str, ...], tuple[str, ...]], list[float]] = {}
     per_arm: dict[str, list[float]] = {}
     for arm in arms:
-        per_arm[arm.name] = _run_arm(arm, cases, worker, cfg)
+        sig = _arm_signature(arm)
+        if sig not in cache:
+            cache[sig] = _run_arm(arm, cases, worker, cfg)
+        per_arm[arm.name] = cache[sig]
     means = {k: (sum(v) / len(v) if v else 0.0) for k, v in per_arm.items()}
 
     pairs: list[tuple[str, str]] = []
@@ -210,10 +227,15 @@ def run_frame_ablation(
 
 
 def default_variants() -> list[AblationArm]:
+    """默认消融臂。
+
+    注意 `gestalt` 本身就是「五个不同视角」，所以不再单列一个
+    `heterogeneous` 同义臂——那只会让同一组数字出现两次，
+    在多重比较里被重复计入，是伪影不是证据。
+    """
     return [
-        AblationArm("gestalt", FRAMES, "五条格式塔原则（主视角集）"),
+        AblationArm("gestalt", FRAMES, "五条格式塔原则（主视角集，即异质五视角）"),
         AblationArm("abstraction", ABSTRACTION_FRAMES, "数据流/控制流/错误流/归属/代价（完全不同的划分）"),
-        AblationArm("heterogeneous", FRAMES, "五个不同视角（与 gestalt 同，显式命名以便比较）"),
         AblationArm("homogeneous", homogeneous(FRAMES), "同一个视角复制五份：没有多样性"),
         AblationArm("gestalt-shuffled", shuffled_modes(FRAMES), "名字与提示不动，计算策略打乱"),
         AblationArm("gestalt-relabeled", relabeled(FRAMES), "策略不动，原则名换成中性词"),

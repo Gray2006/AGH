@@ -25,23 +25,23 @@ def test_generator_shares_common_factor_across_frames() -> None:
     rng = random.Random(0)
     matrix = make_correlated_scores(0.9, 60, 5, rng, difficulty=[0.0] * 60)
     # 两个视角的形状应当高度相似
-    from agh.hive_rigor import _pearson
+    from agh.hive_rigor import pearson
 
-    rho = _pearson(matrix[0], matrix[1])
+    rho = pearson(matrix[0], matrix[1])
     assert rho is not None
     assert rho > 0.7
 
 
 def test_generator_respects_external_difficulty() -> None:
     """外部难度必须真的被用进去：给常难度时视角间相关应显著上升。"""
-    from agh.hive_rigor import _pearson
+    from agh.hive_rigor import pearson
 
     rng = random.Random(0)
     flat = make_correlated_scores(0.0, 60, 5, rng, difficulty=[0.0] * 60)
     rng2 = random.Random(0)
     steep = make_correlated_scores(0.0, 60, 5, rng2, difficulty=[i * 0.1 for i in range(60)])
-    rho_flat = _pearson(flat[0], flat[1])
-    rho_steep = _pearson(steep[0], steep[1])
+    rho_flat = pearson(flat[0], flat[1])
+    rho_steep = pearson(steep[0], steep[1])
     assert rho_flat is not None and rho_steep is not None
     assert rho_steep > rho_flat + 0.3
 
@@ -154,3 +154,14 @@ def test_check_recovery_returns_finite_numbers() -> None:
     rep = check_recovery(0.4, n_cases=30, n_trials=60, seed=0)
     assert rep.n_trials > 0
     assert rep.recovered_sd >= 0
+
+
+def test_no_sample_size_when_instrument_unusable() -> None:
+    """仪器不可用时不该给「需要多少题」——那个数字只对正确的量有意义。
+
+    之前无条件跑曲线，会算出一个误导性的「约 8 题就够」。
+    """
+    report = instrument_report(seed=0)
+    assert report["usable"] is False
+    assert report["sample_size"] is None
+    assert "不再给" in report["note"]
