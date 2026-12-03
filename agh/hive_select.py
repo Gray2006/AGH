@@ -131,3 +131,32 @@ def novelty_report(readings: Sequence[dict[str, set[str]]]) -> str:
         f"最独特 {least.name}（Jaccard {least.mean_jaccard:.3f}），"
         f"最冗余 {most.name}（{most.mean_jaccard:.3f}）"
     )
+
+
+#: 两个视角的平均 Jaccard 差距小于这个值时，排序不可信。
+#: 实测：order 0.097 与 proximity 0.118 差 0.021，bootstrap 里
+#: 这两者会互相顶替，导致 35% 的情况下第 2 名选错。
+CLOSE_CALL = 0.030
+
+
+def is_close_call(readings: Sequence[dict[str, set[str]]], k: int = 1) -> bool:
+    """第 k 名和第 k+1 名的重合度是否太接近，导致排序不可信。
+
+    这不是「选谁」的问题，是「该不该相信这次选择」的问题。
+
+    实测依据（v3 30 题，bootstrap 300 次）：k=1 有 90% 命中全知最优，
+    k=2 只有 74%。差距在于第 2、3 名的 Jaccard 更接近
+    （order 0.097 vs similarity 0.111，差 0.014）。
+    差得越近，信号越分不出来。
+
+    Args:
+        readings: 同 `overlap_scores`。
+        k: 想看第 k 名与第 k+1 名的差距（1-based）。
+
+    Returns:
+        True 表示差距小于 `CLOSE_CALL`，本次选择不可信，应当多保留几个。
+    """
+    scores = [s for s in overlap_scores(readings) if s.reports_anything]
+    if k < 1 or k >= len(scores):
+        return False
+    return (scores[k].mean_jaccard - scores[k - 1].mean_jaccard) < CLOSE_CALL

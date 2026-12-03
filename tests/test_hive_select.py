@@ -12,6 +12,7 @@ from agh.hive_chain import chain_frame
 from agh.hive_experiment import score_reading
 from agh.hive_rule import MechanicalWorker
 from agh.hive_select import (
+    is_close_call,
     jaccard,
     novelty_report,
     overlap_scores,
@@ -151,3 +152,34 @@ def test_novelty_report_is_human_readable() -> None:
     text = novelty_report(readings)
     assert "最独特" in text and "最冗余" in text
     assert "chain" in text
+
+
+def test_is_close_call_detects_near_tie() -> None:
+    """两个视角的重合度接近时，必须报告「不可信」。
+
+    实测：order 0.097 与 proximity 0.118 只差 0.021，
+    bootstrap 里这两者会互相顶替，导致 35% 的情况下第 2 名选错。
+    信号分不出差距时，应当提示使用者多保留几个，而不是自信地取第一。
+    """
+    # chain 报 1 项、order 报 1 项且不重合 -> 两者 Jaccard 都是 0，差 0
+    near = [{"a": {"x"}, "b": {"y"}}]
+    assert is_close_call(near, k=1) is True
+
+    # 差距明显：a 与 b 完全重合（J=1），c 完全独立（J=0）
+    apart = [{"a": {"x"}, "b": {"x"}, "c": {"y", "z"}}]
+    scores = overlap_scores(apart)
+    assert scores[0].mean_jaccard < scores[-1].mean_jaccard
+    # 最大的那个与第二大的差距如果够大，就不算 close call
+    # a 与 b 重合 -> 两者 J 都是 0.5；c 与它们不重合 -> 0
+    # 排序后 c(0) < a(0.5) == b(0.5)，k=1 处差距 0.5 > 0.03
+    assert is_close_call(apart, k=1) is False
+
+
+def test_is_close_call_on_v3_k1_is_close() -> None:
+    """v3 上 k=1 就是 close call（chain 0.074 vs order 0.097，差 0.023）。
+
+    这是实际数据的如实反映：最强与次强只差 0.023，
+    所以「只留一个」这个决策本身是脆弱的。
+    """
+    readings, _frames = _readings_of_v3()
+    assert is_close_call(readings, k=1) is True
