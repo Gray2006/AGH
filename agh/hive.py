@@ -355,6 +355,11 @@ class GestaltMerge:
             # 注意这里**不能**写成「同一深度重复取 W 次」——预算通常在
             # depth=0 那一轮就填满了，那样权重完全不生效。必须让权重
             # 推进**游标**，高权重格子更快交出自己的第 2、3、4 项。
+            #
+            # 试过按权重降序排 `unique_cells`，**不行，已回退**：
+            # 排序让最高权重格独占名额，v3 从 0.6639 崩到 0.1380、
+            # v4 从 0.5833 崩到 0.0000（chain 掉队的题直接全错）。
+            # 轮转的意义就是「每格都轮到」，排序会破坏这一点。
             cursor: dict[str, int] = {name: 0 for name, _ in unique_cells}
             while len(chosen) < budget:
                 progressed = False

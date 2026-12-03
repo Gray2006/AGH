@@ -167,6 +167,7 @@ def cell_weights(
     members: Sequence[str] | None = None,
     *,
     scale: int = 4,
+    trusted: Sequence[str] = (),
 ) -> dict[str, int]:
     """按新异度给每格算轮转权重。
 
@@ -177,6 +178,16 @@ def cell_weights(
         readings: 每题一个字典，键是格子名、值是它报出的项集合。
         members: 只给这些格子算权重。None 表示全部。
         scale: 权重跨度。默认 4 -> 权重落在 1..5。
+        trusted: 已被验证有用的格子名。这些格子**不参与按重合度降权**，
+            固定拿最高权重。
+
+            **为什么需要它**：按重合度加权的前提是「独特=有用」。
+            但学习来的视角（`hive_discover` 搜出来的规则）已经在训练集上
+            被验证过有用，它们报得少、重合度低，却会被这个启发式误判成
+            噪声格压掉。实测（v5）：加机器规则后等权 0.2850，
+            加权只剩 0.0500——加权把学习的收益吃掉了。
+
+            标记为 trusted 后，它们保留权重，不再被重合度惩罚。
 
     Returns:
         格子名 -> 权重。`members` 为空或只有一个时返回全 1
@@ -193,7 +204,12 @@ def cell_weights(
     span = hi - lo
     if span <= 0:
         return dict.fromkeys(names, 1)
-    return {n: 1 + round(scale * ((hi - j) / span)) for n, j in sub.items()}
+    W = {n: 1 + round(scale * ((hi - j) / span)) for n, j in sub.items()}
+    # 已验证有用的格子保底拿最高权重，不被重合度惩罚
+    for n in trusted:
+        if n in W:
+            W[n] = 1 + scale
+    return W
 
 
 def learn_budget(
