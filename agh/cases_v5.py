@@ -131,29 +131,6 @@ FORBIDDEN = (
 
 
 if __name__ == "__main__":
-    from .hive_rule import extract_items
+    from .hive_check import check_corpus
 
-    print(f"共 {len(CASES_V5)} 题\n")
-    bad = 0
-    for c in CASES_V5:
-        m = c.material
-        items = set(extract_items(m))
-        probs: list[str] = []
-        if not (150 <= len(m) <= 280):
-            probs.append(f"长度 {len(m)}")
-        for k in c.key_items:
-            if m.count(k) != 1:
-                probs.append(f"{k} 出现 {m.count(k)} 次")
-            if k not in items:
-                probs.append(f"{k} 抽不出")
-        for i, a in enumerate(c.key_items):
-            for b in c.key_items[i + 1 :]:
-                if a in b or b in a:
-                    probs.append(f"{a}/{b} 互相包含")
-        for f in FORBIDDEN:
-            if f in m:
-                probs.append(f"含顺序标记「{f}」")
-        if probs:
-            bad += 1
-            print(f"{c.case_id}: {probs}")
-    print(f"\n不合格 {bad}/{len(CASES_V5)}")
+    print(check_corpus(CASES_V5, name="v5", material_range=(150, 280), forbidden=FORBIDDEN).summary())

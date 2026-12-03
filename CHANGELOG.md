@@ -17,6 +17,17 @@
 
 **蜂巢架构的测量期。公开 API 从 4.0 到现在一字未改，全部工作是在测它成不成立。**
 
+### [5.20.0] - 2026-12-03
+
+- 新增 `agh/hive_check.py`：`check_corpus()` 统一题库自检。原本 v4/v5/v6 各写一份且互相不一致（v4 查关键项个数、v6 查最短长度、v8 连自检都没有）。
+- 新增 `agh/corpora.py`：七套题库的状态表（authoritative / usable / superseded / invalid），`authoritative()` 返回当前该用的那套。
+- 删除 `agh/hive_credibility.py`（102 行死代码，无任何引用、无测试）。
+- 修 `agh/hive_compose.py` 的 BOM 头——它会让 `ast.parse` 直接抛 `SyntaxError`。
+- 新增 `tests/test_code_hygiene.py`（7 条）：模块大小、死模块（AST 检测）、负面证据需文档化、无 BOM、可解析、题库结构一致、模块有 docstring。
+- 新增 `tests/test_corpora.py`（10 条）。
+- 新增 `docs/code-cleanup.md`。
+- 源码净增 110 行——**精简不等于删代码**，这一轮的收益是结构变整齐。
+
 ### [5.19.0] - 2026-12-03
 
 - `agh/cases_v8.py` 从 8 题扩到 **20 题**（新增 12 个场景：玻璃/造纸/皮革/陶瓷/酿造/纺织/印刷/食品/制药/建材/电池/冷链）。

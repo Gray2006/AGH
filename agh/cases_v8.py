@@ -224,3 +224,16 @@ SPLIT_TWO = 2
 
 #: 噪声项数（丙 4 + 丁 2）。必须 >0，否则「全收」免费满分。
 NOISE_COUNT = 6
+
+if __name__ == "__main__":
+    from .hive_check import check_corpus
+
+    print(
+        check_corpus(
+            CASES_V8,
+            name="v8",
+            min_len=MIN_KEY_LEN,
+            key_count=(SPLIT_THREE + SPLIT_TWO, SPLIT_THREE + SPLIT_TWO),
+            material_range=(150, 400),
+        ).summary()
+    )
