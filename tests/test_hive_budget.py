@@ -36,13 +36,7 @@ def test_v3_has_less_redundancy_than_v2() -> None:
     v2 是单结构题库，五个格式塔视角报同一批噪声；v3 每题含多类结构，
     不同视角应看到不同东西。如果这条不成立，说明 v3 设计没起作用。
     """
-    import sys
-    from pathlib import Path
-
-    sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-    from gen_v3 import build
-
-    from agh.hive_cases import HiveCase
+    from agh.cases_v3 import CASES_V3
 
     w = _worker()
     order = Frame(name="order", principle="次序", figure_hint="x", ground_hint="y", question="z", mode="order")
@@ -56,11 +50,7 @@ def test_v3_has_less_redundancy_than_v2() -> None:
         return sum(vals) / len(vals)
 
     v2 = ratio([c.material for c in CASES_V2[:8]], six)
-    v3cases = [
-        HiveCase(case_id=str(c["case_id"]), material=str(c["material"]), key_items=tuple(c["key_items"]))
-        for c in build()
-    ]
-    v3 = ratio([c.material for c in v3cases], [*six, order])
+    v3 = ratio([c.material for c in CASES_V3], [*six, order])
 
     assert v3 > v2, f"v3 冗余度没有改善：v3 {v3:.3f} vs v2 {v2:.3f}"
 

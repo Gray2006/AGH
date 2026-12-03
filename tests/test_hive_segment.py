@@ -8,14 +8,9 @@
 
 from __future__ import annotations
 
-import sys
-from pathlib import Path
-
+from agh.cases_v3 import CASES_V3
 from agh.hive_cases import CASES, CASES_V2
 from agh.hive_segment import extract_items_v2, segment_pool, tokenize
-
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-from gen_v3 import build
 
 
 def test_identifiers_are_kept_whole() -> None:
@@ -61,7 +56,7 @@ def test_coverage_on_all_three_case_sets() -> None:
     这是端到端的验收：V3 从字面切词的 54.3% 提到 100%，
     V1/V2 不能退步。
     """
-    v3 = build()
+    v3 = [{"case_id": c.case_id, "material": c.material, "key_items": c.key_items} for c in CASES_V3]
     sets = [
         ("V1", CASES, lambda c: c.material, lambda c: c.key_items),
         ("V2", CASES_V2, lambda c: c.material, lambda c: c.key_items),

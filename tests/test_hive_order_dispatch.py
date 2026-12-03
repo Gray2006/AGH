@@ -13,15 +13,10 @@
 
 from __future__ import annotations
 
-import sys
-from pathlib import Path
-
+from agh.cases_v3 import CASES_V3
 from agh.hive import FRAMES, Frame
 from agh.hive_cases import CASES_V2
 from agh.hive_rule import MechanicalWorker
-
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-from gen_v3 import build
 
 
 def _order_frame() -> Frame:
@@ -54,7 +49,7 @@ def test_order_mode_does_not_alias_figure_ground() -> None:
     """
     w = MechanicalWorker()
     mats = [c.material for c in CASES_V2[:8]]
-    mats += [str(c["material"]) for c in build()]
+    mats += [c.material for c in CASES_V3]
     same = 0
     for mat in mats:
         if w.read(mat, _order_frame()).figure == w.read(mat, _fg_frame()).figure:
@@ -79,9 +74,9 @@ def test_order_has_exclusive_items_on_v3() -> None:
     order = _order_frame()
     pool = [*FRAMES, order]
     only = 0
-    for c in build():
-        keys = set(c["key_items"])  # type: ignore[arg-type]
-        got = {f.name: set(w.read(str(c["material"]), f).figure) & keys for f in pool}
+    for c in CASES_V3:
+        keys = set(c.key_items)
+        got = {f.name: set(w.read(c.material, f).figure) & keys for f in pool}
         for name, s in got.items():
             if name != "order":
                 continue
