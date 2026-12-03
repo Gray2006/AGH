@@ -283,10 +283,27 @@ def cmd_report(args: argparse.Namespace) -> int:
     return 0
 
 
+def _pick_corpus(name: str | None):
+    """按名字取题库；不给名字就用当前权威的那套。
+
+    历史遗留：这里原来硬编码从 `hive_cases` 取 `CASES`——
+    那是 V1，已确认有频次泄题，`agh/corpora.py` 里标的是 `invalid`。
+    也就是说 `agh hive --compare` 一直在用作废的题库出数字。
+    """
+    from .corpora import CORPORA, authoritative, by_name
+
+    if not name:
+        return authoritative()
+    try:
+        return by_name(name)
+    except KeyError:
+        names = ", ".join(c.name for c in CORPORA)
+        raise SystemExit(f"未知题库 {name!r}。可选：{names}") from None
+
+
 def cmd_hive(args: argparse.Namespace) -> int:
     """跑一条格式塔蜂巢思维链，或按三组基线做对照实验。"""
     from .hive import FRAMES, HiveConfig, run_hive_chain
-    from .hive_cases import CASES, by_id
     from .hive_experiment import (
         hive_arm,
         plain_arm,
@@ -297,6 +314,15 @@ def cmd_hive(args: argparse.Namespace) -> int:
         vote_arm,
     )
     from .hive_rule import MechanicalWorker
+
+    corpus = _pick_corpus(getattr(args, "corpus", None))
+    cases = list(corpus.cases)
+
+    def _by_id(case_id: str):
+        for c in cases:
+            if c.case_id == case_id:
+                return c
+        raise KeyError(f"{corpus.name} 里没有 {case_id!r}")
 
     cfg = HiveConfig(max_rounds=args.rounds)
     worker = MechanicalWorker()
@@ -315,18 +341,21 @@ def cmd_hive(args: argparse.Namespace) -> int:
             for frame in FRAMES:
                 arms.append(single_arm(f"only-{frame.name}", worker, frame, repeats=1))
         arms.append(hive_arm("hive", worker))
-        report = run_hive_experiment(arms, list(CASES), baseline="plain")
+        report = run_hive_experiment(arms, cases, baseline="plain")
         payload = report.as_dict()
+        payload["corpus"] = corpus.name
     elif args.ablate:
         from .hive_ablation import run_frame_ablation
 
-        payload = run_frame_ablation(list(CASES), max_rounds=args.rounds).as_dict()
+        payload = run_frame_ablation(cases, max_rounds=args.rounds).as_dict()
+        payload["corpus"] = corpus.name
     elif args.ready:
         from .hive_rigor import readiness_check
 
-        payload = readiness_check(list(CASES)).as_dict()
+        payload = readiness_check(cases).as_dict()
+        payload["corpus"] = corpus.name
     else:
-        case = by_id(args.case) if args.case else CASES[0]
+        case = _by_id(args.case) if args.case else cases[0]
         run_dir = Path(args.out)
         run_dir.mkdir(parents=True, exist_ok=True)
         log = EventLog(run_dir / "events.jsonl")
@@ -404,6 +433,12 @@ def build_parser() -> argparse.ArgumentParser:
 
     hive = sub.add_parser("hive", help="格式塔蜂巢思维链路（读法 / 对照实验）")
     hive.add_argument("--case", default=None, help="题库里的题目 id，默认第一题")
+    hive.add_argument(
+        "--corpus",
+        default=None,
+        help="用哪套题库（v8/v6/v5/v4/v3/V2/V1），默认用当前权威的 v8。"
+        "各套题库不可横比，详见 agh/corpora.py",
+    )
     hive.add_argument("--rounds", type=int, default=3, help="最多跑几轮 reframe")
     hive.add_argument("--out", type=Path, default=Path("runs") / "hive", help="事件日志目录")
     hive.add_argument("--json", type=Path, default=None, help="把报告写到这个文件")
