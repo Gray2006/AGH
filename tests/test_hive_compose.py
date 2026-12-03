@@ -49,7 +49,9 @@ P2 = Pipeline(stages=(slot_stage("两项列表"),))
 
 
 def test_v8_case_count() -> None:
-    assert len(CASES_V8) == 8
+    # 从 8 题扩到 20 题：8 题时留一题 8/8 全胜 +0.3185 是小样本高估，
+    # 扩到 20 题后变成 11 胜 0 负 9 平、平均 +0.1232（更可信，也更弱）
+    assert len(CASES_V8) == 20
 
 
 def test_v8_keys_long() -> None:
