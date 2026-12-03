@@ -1,4 +1,4 @@
-﻿"""v8 上的组合价值测试 + 库学习。
+"""v8 上的组合价值测试 + 库学习。
 
 核心命题：**在关键项分散于两处不同形状列表时，组合（并集）严格优于任何单条规则。**
 
@@ -87,13 +87,14 @@ def test_single_rules_cannot_reach_ceiling() -> None:
 
 
 def test_union_beats_every_single_rule() -> None:
-    """核心：并集组合严格优于任何单条流水线。
+    """固定两支的并集，严格优于这两支各自单独的表現。
 
-    v8 上：三项列表 0.7500、两项列表 0.5714、并集 1.0000。
-    增益 +0.2500 来自「两处不同形状的列表各贡献一部分」。
+    v8 加噪声后并集不再能拿 1.0000（全收会被噪声惩罚），
+    但 `三项列表 | 两项列表` 仍高于单支。
 
-    如果这条变红，说明并集不再是优势——
-    整个项目的「不取并集」主张需要重新审视。
+    注意这里只钉「固定这两支」的和。穷举所有单条流水线的最优可能更高
+    （`@最短项 → @最长项` 0.5278），真正的并联上限在
+    `test_hive_union.py::test_union_beats_all_single_pipelines` 里验证。
     """
     s3 = f1_pipe(P3, CASES_V8)
     s2 = f1_pipe(P2, CASES_V8)
@@ -102,7 +103,6 @@ def test_union_beats_every_single_rule() -> None:
         f"并集 {u:.4f} 没有明显超过单条 max({s3:.4f}, {s2:.4f})——"
         "「1+1>2」不成立，要更新 docs"
     )
-    assert u > 0.95, f"并集只有 {u:.4f}"
 
 
 def test_intersection_is_useless() -> None:
