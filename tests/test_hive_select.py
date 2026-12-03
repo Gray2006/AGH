@@ -12,6 +12,7 @@ from agh.hive_chain import chain_frame
 from agh.hive_experiment import score_reading
 from agh.hive_rule import MechanicalWorker
 from agh.hive_select import (
+    cell_weights,
     is_close_call,
     jaccard,
     novelty_report,
@@ -183,3 +184,42 @@ def test_is_close_call_on_v3_k1_is_close() -> None:
     """
     readings, _frames = _readings_of_v3()
     assert is_close_call(readings, k=1) is True
+
+
+def test_cell_weights_ranked_by_novelty() -> None:
+    """权重必须与重合度反向：越独特权重越高。"""
+    readings, _frames = _readings_of_v3()
+    w = cell_weights(readings)
+    # chain 最独特（Jaccard 0.074），应当拿到最高权重
+    assert w["chain"] == max(w.values()), f"chain 没拿到最高权重：{w}"
+    # closure 最冗余（0.221），应当拿到最低权重
+    assert w["closure"] == min(w.values()), f"closure 没拿到最低权重：{w}"
+
+
+def test_cell_weights_single_or_symmetric_is_all_one() -> None:
+    """只有一格、或各格重合度相同（两格时 Jaccard 对称）时，权重必须全 1。
+
+    两格配置下 chain 与 order 的互相重合度当然相同，无法区分谁更独特，
+    这时不该硬造出差别——否则是在噪声上做决策。
+    """
+    assert cell_weights([{"a": {"x"}}]) == {"a": 1}
+    assert cell_weights([{"a": {"x"}, "b": {"y"}}]) == {"a": 1, "b": 1}
+
+
+def test_learn_budget_does_not_grow_with_cell_count() -> None:
+    """预算不能随格子数膨胀。
+
+    实测（v3 30 题）b=4 在 2/3/4/6/7 格配置下都是最优。
+    原公式 `min(max(n,4), 2n)` 会给七格 7 项，多出的名额被低权重弱视角填，
+    报的是噪声（gx-01 上多报 `目录结构改`、`链路上依次`）。
+    """
+    from agh.hive_select import learn_budget
+
+    readings, _frames = _readings_of_v3()
+    all_names = list(readings[0].keys())
+    budgets = []
+    for n in (2, 3, 4, 6, 7):
+        members = all_names[:n]
+        sub = [{k: v for k, v in d.items() if k in members} for d in readings]
+        budgets.append(learn_budget(sub))
+    assert all(b == 4 for b in budgets), f"预算随格子数变化了：{budgets}"

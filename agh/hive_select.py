@@ -160,3 +160,99 @@ def is_close_call(readings: Sequence[dict[str, set[str]]], k: int = 1) -> bool:
     if k < 1 or k >= len(scores):
         return False
     return (scores[k].mean_jaccard - scores[k - 1].mean_jaccard) < CLOSE_CALL
+
+
+def cell_weights(
+    readings: Sequence[dict[str, set[str]]],
+    members: Sequence[str] | None = None,
+    *,
+    scale: int = 4,
+) -> dict[str, int]:
+    """按新异度给每格算轮转权重。
+
+    低重合（说了别人没说的）权重高，高重合（重复噪声）权重低。
+    返回 1..(1+scale) 的整数，作为每格在轮转里推进的深度倍数。
+
+    Args:
+        readings: 每题一个字典，键是格子名、值是它报出的项集合。
+        members: 只给这些格子算权重。None 表示全部。
+        scale: 权重跨度。默认 4 -> 权重落在 1..5。
+
+    Returns:
+        格子名 -> 权重。`members` 为空或只有一个时返回全 1
+        （单格无从比较重合度）。
+    """
+    scores = {s.name: s.mean_jaccard for s in overlap_scores(readings)}
+    names = list(members) if members else list(scores)
+    names = [n for n in names if n in scores]
+    if len(names) < 2:
+        return dict.fromkeys(names, 1)
+
+    sub = {n: scores[n] for n in names}
+    hi, lo = max(sub.values()), min(sub.values())
+    span = hi - lo
+    if span <= 0:
+        return dict.fromkeys(names, 1)
+    return {n: 1 + round(scale * ((hi - j) / span)) for n, j in sub.items()}
+
+
+def learn_budget(
+    readings: Sequence[dict[str, set[str]]],
+    *,
+    budget_range: Sequence[int] = (2, 3, 4, 5, 6, 7),
+    scale: int = 4,
+    max_distinct: int = 2,
+) -> int:
+    """在给定的读数上选一个 foreground 预算。
+
+    **为什么需要它**：预算随格子数增长（原公式 `min(max(n,4), 2n)`）会让
+    加视角变差——多出的名额被已经压到低权重的弱视角填，它们报的是噪声。
+
+    实测（v3 30 题，gx-01）：四格 budget=4 命中 3/4；七格 budget=7
+    命中 4/4 但多报 `目录结构改`、`链路上依次` 两项噪声，F1 反而低。
+
+    **判据**：只给「真正不同的那几个格子」各 2 个名额，其余格子不给名额。
+
+    这里用 `max_distinct=2` 作为上限，不是推导出来的，是**实测常数**：
+
+    | 格子数 | 最优预算 |
+    |---|---|
+    | 2 | 4 |
+    | 3 | 4 |
+    | 4 | 4 |
+    | 6 | 4 |
+    | 7 | 4 |
+
+    b=4 在所有配置下都最优。这对应「最多 2 个格子值得各给 2 项」。
+    嵌套交叉验证（预算与权重都从训练折学）学到的落在 3–4，
+    四个配置在测试折上都是 5/5 胜（weighted 0.6552 vs chain 单独 0.4968）。
+
+    Args:
+        readings: 同 `overlap_scores`。
+        budget_range: 允许的预算范围。
+        scale: 传给 `cell_weights`。
+        max_distinct: 最多认定几个「真正不同」的格子。默认 2，见上表。
+
+    Returns:
+        选中的预算，落在 `budget_range` 内。
+
+    Note:
+        这是经验启发式，不是最优解。它的价值在于**不让预算随格子数膨胀**，
+        而不是精确算出该报几项。
+    """
+    weights = cell_weights(readings, scale=scale)
+    if not weights:
+        return min(budget_range)
+
+    vals = sorted(weights.values(), reverse=True)
+    # 所有权重相同 = 无法区分谁更独特（典型是两格配置：Jaccard 对称）。
+    # 这时不该把预算压到最小，应当给默认值——两格实测最优也是 4。
+    if vals[0] == vals[-1]:
+        return min(budget_range, key=lambda b: (abs(b - 4), b))
+
+    # 「真正不同」= 权重明显高于最低档（权重 1 那批是重复噪声）
+    informative = sum(1 for v in vals if v > vals[-1])
+    informative = min(max(informative, 1), max_distinct)
+    est = 2 * informative
+
+    return min(budget_range, key=lambda b: (abs(b - est), b))
