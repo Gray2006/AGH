@@ -4,7 +4,7 @@
 
 **Agent Gestalt Hierarchy** — a gestalt hive thought chain. One act of whole-understanding is split into several constrained-perspective readings, merged by *conflict* and *non-closure* rather than by union, and the unclosed parts are written back into the next round. The governance layer (signatures, ledger, hash chain, bit-exact replay) is the evidence base underneath: after a run you can show what each cell saw, what the mother merged, and why the conclusion was drawn.
 
-> Status: v5.0.0. The chain and the rule-based cells (zero tokens) are implemented and tested; **the gain on real models has not been measured yet**. Numbers and method: [docs/gestalt-hive.md](docs/gestalt-hive.md). Evidence and negative results: [docs/what-it-proves.md](docs/what-it-proves.md).
+> Status: v5.18.0. The chain and the rule-based cells (zero tokens) are implemented and tested; **the gain on real models has not been measured yet**. Numbers and method: [docs/gestalt-hive.md](docs/gestalt-hive.md). Evidence and negative results: [docs/what-it-proves.md](docs/what-it-proves.md).
 
 > **On version numbers**: the newest release on PyPI is **3.8.0**. Neither 4.x nor 5.x has been published — the repo version is two majors ahead of what is actually shipped. CHANGELOG has been collapsed from 159 entries to 6 phase records, and the rule is now "bump only on a substantive breakthrough". `tests/test_version_hygiene.py` freezes the current gap so it can exist but cannot widen.
 
