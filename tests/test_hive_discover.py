@@ -262,3 +262,99 @@ def test_weighting_hurts_when_rules_added_on_v5() -> None:
             assert tot / len(P) < 0.10, "加权在 v5 上居然不差了——如果真修好了，更新文档和这条测试"
         else:
             assert tot / len(P) > 0.20, "等权版低于预期"
+
+def test_jaccard_weighting_matches_oracle_on_seven_cells() -> None:
+    """7 格（无学习规则）时，Jaccard 加权与「按真 F1 加权」打平。
+
+    这不是巧合：Jaccard 优化的是**覆盖效率**（让内容互不重叠的格子各拿配额），
+    不是准确率排序。所以在单题 F1 与独特性不相关（v3 上相关 +0.762，正相关）
+    的情况下，它仍能打平用了答案的加权。
+
+    逐题：28 胜 / 0 负 / 2 平。没有一题变差。
+
+    见 docs/gestalt-hive-weighting-postmortem.md
+    """
+    from agh.hive import GestaltMerge
+    from agh.hive_select import cell_weights, learn_budget
+
+    w = MechanicalWorker()
+    order = Frame(name="order", principle="次序", figure_hint="x", ground_hint="y", question="z", mode="order")
+    frames = [*FRAMES, chain_frame(), order]
+    names = [f.name for f in frames]
+    by_name = {f.name: f for f in frames}
+
+    P = {c.case_id: {n: w.read(c.material, by_name[n]) for n in names} for c in CASES_V3}
+    by = {c.case_id: c for c in CASES_V3}
+    sets = [{n: set(P[cid][n].figure) for n in names} for cid in P]
+    bud = learn_budget(sets)
+
+    def run(W):
+        tot = 0.0
+        for cid, rs in P.items():
+            m = merge_readings([rs[n] for n in names])
+            if W:
+                m = GestaltMerge(
+                    n_cells=m.n_cells,
+                    agreed_figure=m.agreed_figure,
+                    contested=m.contested,
+                    open_gaps=m.open_gaps,
+                    supported=m.supported,
+                    per_cell=m.per_cell,
+                    cell_weight=tuple(W.items()),
+                )
+            tot += score_reading(list(m.foreground)[:bud], [], by[cid]).score
+        return tot / len(P)
+
+    f1 = {n: sum(score_reading(list(P[cid][n].figure), [], by[cid]).score for cid in P) / len(P) for n in names}
+    ranked = sorted(names, key=lambda k: -f1[k])
+    oracle = {n: max(1, 5 - i) for i, n in enumerate(ranked)}
+
+    jac_score = run(cell_weights(sets))
+    oracle_score = run(oracle)
+    assert abs(jac_score - oracle_score) < 1e-9, (
+        f"Jaccard {jac_score:.4f} 与上帝 {oracle_score:.4f} 不再打平——"
+        "如果机制改了，更新 docs/gestalt-hive-weighting-postmortem.md 和这条测试"
+    )
+
+
+def test_weighting_never_hurts_on_v3_seven_cells() -> None:
+    """7 格时，加权不会让任何一题变差（28 胜 / 0 负 / 2 平）。
+
+    这条钉死一个曾经被我写错的说法：我一度断言「加权在 gx-03 上把噪声塞满名额、
+    比等权还差」。那是拿 10 格（含学习规则）的单题观察套到 7 格上，
+    逐题核对后是 0 题变差。
+    """
+    from agh.hive import GestaltMerge
+    from agh.hive_select import cell_weights, learn_budget
+
+    w = MechanicalWorker()
+    order = Frame(name="order", principle="次序", figure_hint="x", ground_hint="y", question="z", mode="order")
+    frames = [*FRAMES, chain_frame(), order]
+    names = [f.name for f in frames]
+    by_name = {f.name: f for f in frames}
+
+    P = {c.case_id: {n: w.read(c.material, by_name[n]) for n in names} for c in CASES_V3}
+    sets = [{n: set(P[cid][n].figure) for n in names} for cid in P]
+    W = cell_weights(sets)
+    bud = learn_budget(sets)
+
+    worse = 0
+    for c in CASES_V3:
+        rs = P[c.case_id]
+        keys = set(c.key_items)
+        eq = list(merge_readings([rs[n] for n in names]).foreground)[:bud]
+        m = merge_readings([rs[n] for n in names])
+        mw = GestaltMerge(
+            n_cells=m.n_cells,
+            agreed_figure=m.agreed_figure,
+            contested=m.contested,
+            open_gaps=m.open_gaps,
+            supported=m.supported,
+            per_cell=m.per_cell,
+            cell_weight=tuple(W.items()),
+        )
+        wt = list(mw.foreground)[:bud]
+        if len(set(wt) & keys) < len(set(eq) & keys):
+            worse += 1
+
+    assert worse == 0, f"{worse} 题加权后变差——7 格时不该有"
