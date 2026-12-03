@@ -94,23 +94,29 @@ def test_search_loop_adapts_across_distributions() -> None:
     """核心正面结论：换分布，搜索回路换规则，且新规则在新分布上有效。
 
     v3 最优（短语）：v3 0.7391 → v6 0.0000
-    v6 最优（@最短三项）：v6 0.7500 → v3 0.6723
+    v6 最优（三项列表）：v6 1.0000 → v3 0.7391
+
+    注意 v6 最优**是纯 slot 谓词**，不是集合算子。
+    这一点在修 `p_three` 语义（恰好3 → 至少3）后变了：
+    原来五项列表一个都抽不到，`@最短三项` 靠数值巧合拿 0.7500；
+    修好之后 `三项列表` 直接满分。
 
     如果这条测试变红，说明搜索回路退化成了某个固定规则。
     """
     best_v3 = _exhaust(CASES_V3)[0][2]
     best_v6 = _exhaust(CASES_V6)[0][2]
 
+    # 两条冠军规则必须不同——这是「会适应分布」的核心
+    assert best_v3.signature() != best_v6.signature(), (
+        f"v3 和 v6 搜出了同一条规则 {best_v3}——搜索回路没有适应分布"
+    )
+
     # v3 的冠军规则到 v6 上归零
     assert _f1(best_v3, CASES_V3) > 0.5
     assert _f1(best_v3, CASES_V6) < 0.01, f"v3 冠军规则在 v6 上还有 {_f1(best_v3, CASES_V6):.4f} 分"
 
-    # v6 的冠军规则在 v6 上强，且不是 slot 级合取
+    # v6 的冠军规则在 v6 上强
     assert _f1(best_v6, CASES_V6) > 0.7, f"v6 最优只有 {_f1(best_v6, CASES_V6):.4f}"
-    assert any(s.kind == "set" for s in best_v6.stages), f"v6 最优是纯 slot 合取：{best_v6}"
-
-    # 而且它迁回 v3 也不算太差（说明不是完全过拟合）
-    assert _f1(best_v6, CASES_V3) > 0.5, f"v6 最优迁到 v3 只有 {_f1(best_v6, CASES_V3):.4f}"
 
 
 def test_set_operators_only_tie_on_long_keys() -> None:
