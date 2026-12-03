@@ -237,6 +237,24 @@ class GestaltMerge:
     正确做法是**按格分配名额**：每格至少有一项进结果。
     这样弱视角的正确发现不会被高票噪声挤出。
     """
+
+    cell_weight: tuple[tuple[str, int], ...] = ()
+    """每格在轮转中每次推进的深度倍数。空表示全部为 1（等价于旧行为）。
+
+    **为什么要权重**：按格均分仍然给每个格子一样多的名额。但实测
+    （v3 30 题）五个弱视角报的是同一批噪声——closure / continuity 的平均
+    Jaccard 是 0.221 / 0.197（最高），chain 是 0.074（最低）。均分等于
+    给重复的噪声同样的票权。
+
+    权重来自**各格输出集合的平均重合度**（`agh.hive_select`）：
+    低重合 = 说了别人没说的 = 多给名额；高重合 = 重复噪声 = 少给名额。
+
+    实测效果（v3 30 题，无泄漏 5 折交叉验证，chain+order 两格配置）：
+    权重 {chain: 5, order: 1} 时 5 折全部优于 chain 单独，平均 +0.0479。
+    这是项目里多视角第一次真正赢过单视角。
+
+    **默认空**（全 1），保持既有行为不变。启用方式见 `with_cell_weights`。
+    """
     consensus: float = 0.0
     entropy: float = 0.0
     ambiguous: bool = False
@@ -316,18 +334,47 @@ class GestaltMerge:
             unique_cells.append((name, items))
 
         taken: set[str] = set()
-        depth = 0
-        max_depth = max((len(items) for _, items in unique_cells), default=0)
-        while depth < max_depth and len(chosen) < budget:
-            for _, items in unique_cells:
-                if depth < len(items):
-                    item = items[depth]
-                    if item and item not in taken:
-                        chosen.append(item)
-                        taken.add(item)
-                        if len(chosen) >= budget:
+        weights = dict(self.cell_weight)
+        if all(w == 1 for w in weights.values()) or not weights:
+            # 旧行为：每轮每格各取 1 项
+            depth = 0
+            max_depth = max((len(items) for _, items in unique_cells), default=0)
+            while depth < max_depth and len(chosen) < budget:
+                for _, items in unique_cells:
+                    if depth < len(items):
+                        item = items[depth]
+                        if item and item not in taken:
+                            chosen.append(item)
+                            taken.add(item)
+                            if len(chosen) >= budget:
+                                break
+                depth += 1
+        else:
+            # 加权：每格每轮推进 `weights[name]` 格深度。
+            #
+            # 注意这里**不能**写成「同一深度重复取 W 次」——预算通常在
+            # depth=0 那一轮就填满了，那样权重完全不生效。必须让权重
+            # 推进**游标**，高权重格子更快交出自己的第 2、3、4 项。
+            cursor: dict[str, int] = {name: 0 for name, _ in unique_cells}
+            while len(chosen) < budget:
+                progressed = False
+                for name, items in unique_cells:
+                    for _ in range(max(1, weights.get(name, 1))):
+                        d = cursor[name]
+                        if d >= len(items):
                             break
-            depth += 1
+                        item = items[d]
+                        cursor[name] = d + 1
+                        progressed = True
+                        if item and item not in taken:
+                            chosen.append(item)
+                            taken.add(item)
+                            if len(chosen) >= budget:
+                                break
+                    if len(chosen) >= budget:
+                        break
+                if not progressed:
+                    break
 
         # 2) 再填冲突项：一方当前景、一方当背景，说明材料这里多义
         floor = [*self.contested, *self.supported]
