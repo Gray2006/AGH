@@ -4,7 +4,7 @@
 
 **Agent Gestalt Hierarchy** — a gestalt hive thought chain. One act of whole-understanding is split into several constrained-perspective readings, merged by *conflict* and *non-closure* rather than by union, and the unclosed parts are written back into the next round. The governance layer (signatures, ledger, hash chain, bit-exact replay) is the evidence base underneath: after a run you can show what each cell saw, what the mother merged, and why the conclusion was drawn.
 
-> Status: v5.13.0. The chain and the rule-based cells (zero tokens) are implemented and tested; **the gain on real models has not been measured yet**. Numbers and method: [docs/gestalt-hive.md](docs/gestalt-hive.md). Evidence and negative results: [docs/what-it-proves.md](docs/what-it-proves.md).
+> Status: v5.13.1. The chain and the rule-based cells (zero tokens) are implemented and tested; **the gain on real models has not been measured yet**. Numbers and method: [docs/gestalt-hive.md](docs/gestalt-hive.md). Evidence and negative results: [docs/what-it-proves.md](docs/what-it-proves.md).
 
 ```
 Material (full, not sharded)
@@ -58,6 +58,41 @@ Zero tokens, mechanical cells. Shape score over 8 cases:
 
 Merge rule vs plain union: +0.0335, CI [0.0109, 0.0642], p<0.0001 — **mechanistic evidence**.
 Hive vs no-perspective read: +0.0474, CI crosses zero, **not significant**; 8 cases is too few.
+
+### What the later, larger corpora found
+
+The 8-case result above is superseded by three leak-free corpora. Whether merging helps
+depends on *how* you merge and on *whether the pool contains one strong single frame*:
+
+| Arm (7 cells, budget 4) | v3 (30) | v4 (24) | v5 (40, no ordering markers) |
+|---|---|---|---|
+| Equal-quota merge | 0.2130 | 0.2000 | 0.0350 |
+| **Output-overlap weighted merge** | **0.6639** | **0.5833** | **0.0500** |
+| Best single frame (raw output) | 0.6160 chain | 0.4861 chain | 0.2750 figure-ground |
+| **Weighted vs best single** | **+0.0479** 5/5 | **+0.0972** 5/5 | **−0.2250 0/5** |
+
+1. **Equal-quota merge fails.** Five of the seven cells do the same thing (sort by one
+   literal metric, take top N) and therefore report *the same noise*. Splitting the budget
+   equally casts five votes for one error.
+2. **Weighted by output overlap works — when a strong single frame exists.** Budget is
+   allocated inversely to mean Jaccard (low overlap = says what nobody else says = high
+   weight). v3 +0.0479, v4 +0.0972, 5/5 under nested CV with weights and budget learned on
+   the training fold only.
+3. **The same weighting fails when no strong single frame exists.** Banning every ordering
+   marker drops chain and order to **0.0000**; the best single frame becomes figure-ground
+   (0.2750) and the weighted merge falls to 0.0500 — **0/5**.
+
+**So the mechanism is not "multi-view fusion produces new understanding". It is
+"detect the one strong frame and suppress the redundant noise cells".** With no strong
+frame it averages noise worse than any single cell.
+
+`chain` is not chain reasoning: it is an enumeration-syntax parser that depends entirely on
+the `链路依次是 A、B、C` pattern and collapses to 0.0000 without it. All seven frames are
+hand-coded string rules; **not one of them is learned**.
+
+See [v5 no-chain boundary](docs/gestalt-hive-v5-no-chain.md),
+[cross-distribution](docs/gestalt-hive-cross-distribution.md),
+[novelty-weighted budget](docs/gestalt-hive-novelty-budget.md).
 
 ## Three lines to audit your own multi-agent pipeline
 
