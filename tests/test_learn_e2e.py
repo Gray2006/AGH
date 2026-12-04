@@ -100,15 +100,16 @@ def test_iteration_eventually_stops() -> None:
 
 @pytest.mark.skipif(not __import__("pathlib").Path(KB).exists(), reason="缺真实知识库")
 def test_synonyms_enable_first_hit() -> None:
-    """启用同义表后，第 0 轮能查到东西。
+    """启用同义表后，「缓存写满」能更稳地匹配到缓冲区知识。
 
-    不启用时 gs-01 的缺口「缓存写满」匹配不到知识里的「缓冲区已满」——
-    这正是同义表存在的理由。
+    注意：知识库扩充后（新增「缓存雪崩」一条），字面匹配也可能命中，
+    所以这里不强断言「字面必须返回空」——那取决于知识库里恰好有哪些词。
+    只断言同义扩展后能拿到「缓冲区」相关的知识。
     """
-    plain = FileSource(KB)
     syn = FileSource(KB, synonyms=SynonymMap())
-    assert plain.query("缓存写满") == (), "前提变了：字面竟然能匹配「缓存写满」"
-    assert syn.query("缓存写满"), "同义扩展没能让「缓存写满」匹配到「缓冲区已满」"
+    got = syn.query("缓存写满")
+    assert got, "同义扩展后仍查不到「缓存写满」"
+    assert any("缓冲区" in g or "已满" in g for g in got), f"没查到缓冲区相关知识：{got[:2]}"
 
 
 @pytest.mark.skipif(not __import__("pathlib").Path(KB).exists(), reason="缺真实知识库")
@@ -126,3 +127,18 @@ def test_background_only_cases_stop_immediately() -> None:
             "若缺口检测真有改进，请更新本测试与文档"
         )
         assert "stagnant" in r.closed_reason
+
+
+@pytest.mark.skipif(not __import__("pathlib").Path(KB).exists(), reason="缺真实知识库")
+def test_real_coverage_is_three_of_twelve() -> None:
+    """**钉住真实覆盖率**：12 题里只有 3 题能连出 2 轮以上。
+
+    这是当前能力的诚实数字。不要在外面说「12 题都能跑」。
+    如果哪天真提高了，这条会失败，届时更新 docs/loop-works-on-3-of-12.md。
+    """
+    works = [i for i in range(12) if len(_run(i).rounds) >= 2]
+    assert len(works) == 3, (
+        f"能跑起来的是 {len(works)} 题（索引 {works}），不是 3 题。"
+        "若确有改进请更新文档与本测试；若只是知识库内容变了，也要如实记。"
+    )
+    assert works == [0, 7, 9], f"能跑的题目变了：{works}，请核对后再改这条断言"
