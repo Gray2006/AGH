@@ -62,18 +62,54 @@ def test_changelog_is_concise() -> None:
     assert len(lines) < 800, f"CHANGELOG 有 {len(lines)} 行，又膨胀了"
 
 
-def test_changelog_records_each_minor_version() -> None:
-    """5.x 的每个小版本都要有独立条目。
+def test_changelog_keeps_every_refuted_conclusion() -> None:
+    """合并版本时，**被推翻的假结论一条都不许丢**。
 
-    **小版本是实质性突破的载体。** 之前我把 5.0→5.17 压成一条，
-    结果「`短语` 规则是假的」「v8 初版无噪声」这些教训全丢了——
-    那些不是调参，是结论被推翻。
+    ## 这条测试换过一次判据
 
-    这条只检查 5.x 的条目数，不检查其他阶段（0-4 按大阶段记）。
+    原来叫 `test_changelog_records_each_minor_version`，判据是
+    「5.x 至少 15 条小版本」，用来防止我把 5.0→5.17 压成一条时丢掉教训。
+
+    但 2026-12-04 发现这个判据本身有问题：12-03 一天出了 15 个 minor，
+    其中至少 6 个是「纠错」或「改 README」。`5.11 更正 5.10 的错`
+    独立占一个版本号，那是把提交次数当版本号用。
+
+    所以判据从「数条目」改成「查内容」：
+    **版本可以合并，被推翻的结论不许丢。**
+
+    理由：一个版本号丢了没关系，但「v5 题库退化时标准差 0.0000 是假的」
+    这种教训一旦丢了，以后会有人重新把它当成稳健结果引用。
+    """
+    text = (ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
+
+    # 五个必须留存的被推翻结论（含关键词即可，措辞可变）
+    must_keep = {
+        "v1 泄题": "v1 泄题",
+        "v3 泄题": "v3 泄题",
+        "v5 退化 + 0 方差不是稳健": "0 方差是退化",
+        "短语规则假优势": "短语",
+        "v8 初版无噪声": "v8 初版无噪声",
+    }
+    missing = [k for k, needle in must_keep.items() if needle not in text]
+    assert not missing, f"合并时丢了这些被推翻的结论：{missing}"
+
+    # 三类报警信号也要在
+    for sig in ("方差为零", "结果太好", "样本太少"):
+        assert sig in text, f"丢了报警信号「{sig}」"
+
+
+def test_changelog_version_count_is_sane() -> None:
+    """版本条目数要在合理区间。
+
+    **下限放到 5**：允许合并，但至少要能把 5.x 讲清楚
+    （多视角选择 / 题库三连 / 规则组合 / 并联 / 格式塔题库 / 名额会计）。
+    **上限 12**：再多就不是「实质突破」而是「提交编号」了。
     """
     text = (ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
     minors = re.findall(r"^### \[5\.\d+\.\d+\]", text, re.MULTILINE)
-    assert len(minors) >= 15, f"5.x 只剩 {len(minors)} 条小版本，被压平了"
+    assert 5 <= len(minors) <= 12, (
+        f"5.x 有 {len(minors)} 条。少于 5 说明讲不清楚，多于 12 说明又在给提交编号。"
+    )
 
 
 def test_readme_status_shows_current_version() -> None:
