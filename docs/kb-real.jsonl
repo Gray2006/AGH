@@ -26,3 +26,21 @@
 {"q": "连接池与探活配额", "a": "连接池维护最小空闲连接数 minIdle，空闲时间超过阈值的连接会执行探活操作再决定是否回收", "src": "https://developer.jdcloud.com/article/3256"}
 {"q": "连接池与探活配额", "a": "HikariCP 用 maximumPoolSize 限制池内最大连接数，用 maxLifetime 控制连接最大生命周期", "src": "https://www.cnblogs.com/jingdongkeji/p/17682828.html"}
 {"q": "连接池与探活配额", "a": "连接池建议设成 FIFO 并配合 keepalive 与 tcpUserTimeout 参数，加快故障连接的探活与剔除", "src": "https://www.tencentcloud.com/zh/document/product/239/56006"}
+{"q": "缓存分层与热点分片", "a": "缓存穿透指查询一个一定不存在的数据，缓存不命中时不会被动写入，导致每次都打到存储层", "src": "https://developer.aliyun.com/article/878983"}
+{"q": "缓存分层与热点分片", "a": "缓存击穿指某个 key 过期的那一刻恰有大量并发请求打进来，瞬间把数据库压垮", "src": "https://juejin.cn/post/7392115478560735259"}
+{"q": "缓存分层与热点分片", "a": "缓存穿透可以用缓存空值并设短过期时间，或用布隆过滤器先做一次筛选来解决", "src": "https://cloud.tencent.com/developer/article/2018259"}
+{"q": "缓存分层与热点分片", "a": "热点 key 指访问量远超其他 key 的少数键，如果把这类键和其他键混在同一分片，会打偏整个分片的负载", "src": "https://cloud.tencent.com/developer/article/2018259"}
+{"q": "缓存分层与热点分片", "a": "缓存淘汰按过期时间或访问频率决定腾出哪些位置，扫描太频繁会抢走正常读请求的 CPU", "src": "https://developer.aliyun.com/article/878983"}
+{"q": "任务调度与优先级", "a": "调度按优先级选择就绪进程，分值越小或越大表示越高，可分非抢占式与抢占式两类", "src": "https://www.cnblogs.com/lxjshuju/p/19151122"}
+{"q": "任务调度与优先级", "a": "非抢占式调度等当前进程运行完再选优先级高的，抢占式则挂起当前进程立即切换", "src": "https://ignorantshr.github.io/person-blog/interview/%E6%93%8D%E4%BD%9C%E7%B3%BB%E7%BB%9F/%E8%B0%83%E5%BA%A6%E7%AE%97%E6%B3%95/%E8%BF%9B%E7%A8%8B%E8%B0%83%E5%BA%A6%E7%AE%97%E6%B3%95/"}
+{"q": "任务调度与优先级", "a": "多级反馈队列设多个就绪队列并赋予不同优先级，第一级最高逐级降低，调度时先从高优先级队列取", "src": "https://zhuanlan.zhihu.com/p/589753797"}
+{"q": "任务调度与优先级", "a": "优先级老化让等待太久的低优先级任务逐步提升优先级，避免它永远排不上", "src": "https://blog.csdn.net/qq_35642036/article/details/82809812"}
+{"q": "任务调度与优先级", "a": "抢占过于频繁会导致上下文切换开销上升，反而比不抢占更慢", "src": "https://zhuanlan.zhihu.com/p/589753797"}
+{"q": "分布式事务与快照隔离", "a": "MVCC 下每个对象保留多个版本，事务读取时按可见性规则判断哪个版本对它可见，从而拿到一致性视图", "src": "https://www.nebula-graph.com.cn/posts/transaction-isolation"}
+{"q": "分布式事务与快照隔离", "a": "快照读只读已提交的数据版本，不读其他事务未提交的数据，适用于需要事务隔离与数据一致性的场景", "src": "https://www.cnblogs.com/crazymakercircle/p/17684136.html"}
+{"q": "分布式事务与快照隔离", "a": "传统锁在处理读写冲突时会导致事务阻塞，MVCC 用多版本避免这种阻塞，存储方式有 Append-Only、Delta、Time-Travel 三类", "src": "https://time.geekbang.org/column/article/280925"}
+{"q": "分布式事务与快照隔离", "a": "分布式事务的核心实现涉及 ACID、隔离级别、两阶段提交 2PC 与 MVCC 等关键技术", "src": "https://developer.aliyun.com/article/1681333"}
+{"q": "消息队列与消费位点", "a": "消息在队列中的位置与顺序通过位点 Offset 标记管理，Kafka 利用 Offset 保证分区内的顺序性", "src": "https://rocketmq.apache.org/zh/docs/domainModel/04messagequeue/"}
+{"q": "消息队列与消费位点", "a": "Offset 机制成立的前提是消息必须按 Offset 顺序排队，从 0 开始严格递增，记录当前位点就能区分已消费与未消费", "src": "https://blog.csdn.net/zhangzeyuaaa/article/details/161059375"}
+{"q": "消息队列与消费位点", "a": "每个 Partition 的 Offset 都从 0 开始，生产者每次投递消息时按顺序追加", "src": "https://open8gu.com/message-queue/kafka/ae881irgqrzi0ggl/"}
+{"q": "消息队列与消费位点", "a": "局部顺序消息指同一个分区下消费者严格按照生产者投递到该分区的顺序消费", "src": "https://developer.aliyun.com/article/1436516"}

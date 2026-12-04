@@ -130,15 +130,20 @@ def test_background_only_cases_stop_immediately() -> None:
 
 
 @pytest.mark.skipif(not __import__("pathlib").Path(KB).exists(), reason="缺真实知识库")
-def test_real_coverage_is_three_of_twelve() -> None:
-    """**钉住真实覆盖率**：12 题里只有 3 题能连出 2 轮以上。
+def test_real_coverage_is_five_of_twelve() -> None:
+    """**钉住真实覆盖率**：12 题里只有 5 题能连出 2 轮以上。
 
     这是当前能力的诚实数字。不要在外面说「12 题都能跑」。
+
+    知识库扩到 46 条后从 3/12 提升到 5/12（新跑起来 gs-05、gs-06）。
+    剩下 7 题里 6 题是缺口过滤后为空，扩知识库对它们无效——
+    瓶颈在缺口检测，不在知识覆盖。
+
     如果哪天真提高了，这条会失败，届时更新 docs/loop-works-on-3-of-12.md。
     """
     works = [i for i in range(12) if len(_run(i).rounds) >= 2]
-    assert len(works) == 3, (
-        f"能跑起来的是 {len(works)} 题（索引 {works}），不是 3 题。"
+    assert len(works) == 5, (
+        f"能跑起来的是 {len(works)} 题（索引 {works}），不是 5 题。"
         "若确有改进请更新文档与本测试；若只是知识库内容变了，也要如实记。"
     )
-    assert works == [0, 7, 9], f"能跑的题目变了：{works}，请核对后再改这条断言"
+    assert works == [0, 4, 5, 7, 9], f"能跑的题目变了：{works}，请核对后再改这条断言"
