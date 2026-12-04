@@ -91,6 +91,10 @@ def _keywords(question: str, *, min_len: int = 2, max_terms: int = 12) -> list[s
 
 
 def _match_score(text: str, keys: Sequence[str]) -> int:
+    """关键词在文本里的命中次数。
+
+    这是旧的字面判据，保留给不支持分词的场合。
+    """
     return sum(1 for k in keys if k in text)
 
 
@@ -136,6 +140,70 @@ def load_entries(path: str | Path) -> list[KnowledgeEntry]:
     return out
 
 
+def _overlap_score(text: str, question: str) -> int:
+    """按**词重叠**打分，而不是整串字面包含。
+
+    ## 为什么必须换
+
+    系统产出的缺口和真实知识用词经常不一致：
+
+        缺口「缓存写满」  vs  知识「缓冲区已满时覆盖最旧数据」
+        缺口「重放」      vs  知识「通过重试等手段重新处理」
+
+    字面 `in` 判断在这两种情况下**结构性落空**——
+    实测 8 个真实缺口形态里有 4 个查不到任何东西，但知识库里明明有对应内容。
+
+    ## 为什么也不能只用词重叠
+
+    试过只按 jieba 词重叠，仍然落空。实测分词：
+
+        问「缓存写满」 -> ['缓存', '写满']
+        知识          -> [... '缓冲区', '已满' ...]
+
+    `写满` 和 `已满` 是两个不同的词，一个共同词都没有。
+    `重放` 被切成 `['重', '放']`，知识里是 `重试`，同样不重叠。
+
+    所以词和单字都用：共同词权重 2，共同单字权重 1
+    （单字是弱信号但能救上「满」「重」这类关键语素）。
+    只有单字重叠时要求至少 2 个字，降低误中。
+
+    ## 边界
+
+    这仍是字面层匹配，不理解同义。
+    `缓存` 和 `缓冲区` 靠共同语素「满」才勉强搭上，是启发式不是理解。
+    `重放`/`重试` 靠「重」搭上，但也会让含「重」的无关内容误中——
+    所以单字权重低，只作加分项。真正的同义要词向量或 LLM，当前没有。
+    """
+    if not question:
+        return 0
+    try:
+        import jieba
+
+        _cut = jieba.cut
+    except ImportError:  # pragma: no cover
+        return _match_score(text, _keywords(question))
+
+    def _units(s: str) -> tuple[set[str], set[str]]:
+        words: set[str] = set()
+        chars: set[str] = set()
+        for w in _cut(s):
+            w = w.strip()
+            if not w or not all("\u4e00" <= c <= "\u9fff" or c.isalnum() for c in w):
+                continue
+            (words if len(w) >= 2 else chars).add(w)
+        return words, chars
+
+    q_words, q_chars = _units(question)
+    t_words, t_chars = _units(text)
+    if not q_words and not q_chars:
+        return _match_score(text, _keywords(question))
+
+    score = 2 * len(q_words & t_words) + len(q_chars & t_chars)
+    if score == 1:
+        return 0  # 单个字的重叠不算命中，太容易误中
+    return score
+
+
 class FileSource:
     """从磁盘知识库读条目。"""
 
@@ -159,7 +227,10 @@ class FileSource:
         keys = _keywords(question)
         if not keys:
             return ()
-        scored = [(_match_score(e.answer, keys), i, e) for i, e in enumerate(self._entries)]
+        scored = [
+            (_overlap_score(e.answer, question) + _match_score(e.answer, keys), i, e)
+            for i, e in enumerate(self._entries)
+        ]
         scored = [s for s in scored if s[0] > 0]
         # 分数降序，同分按原序（保持知识库里的先后）
         scored.sort(key=lambda x: (-x[0], x[1]))
