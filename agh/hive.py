@@ -271,6 +271,27 @@ class GestaltMerge:
     **默认 False**，保持既有行为不变。它改变的是数字，
     必须先在多套题库上验证收益是否真实。
     """
+    start_depth: int = 0
+    """轮转从各格第几项开始。0 = 第 1 项（历史行为）。
+
+    **为什么需要它**：实测格式塔视角输出的第 1 项里，真关键项只占
+    2.0%（v3）/ 3.4%（v9）；第 3 项是 16.2% / 9.8%。
+    `figure-ground` 的第 1 项命中率是 **0%**。
+
+    而轮转规则「每轮每格取第 N 项」在 6 个格子时第一轮就填满 6 个名额，
+    于是第 2 项之后永远轮不到。**合并只读到了第 1 项，而第 1 项最不准。**
+
+    实测把起点挪到第 2 项：
+      v3  0.0988 -> 0.1976（15 胜 / 0 负）
+      v9  0.0909 -> 0.1364（4 胜 / 1 负）
+      v5  0.0375 -> 0.1375（30 胜 / 6 负）
+      v4  0.0069 -> 0.0139（1 胜 / 23 平，几乎不动）
+      v8  0.0364 -> 0.0455（1 胜 / 19 平）
+
+    方向一致但幅度差异很大，**幅度取决于题库结构**，见 `docs/first-item-bias.md`。
+
+    默认 0，保持既有行为。
+    """
     consensus: float = 0.0
     entropy: float = 0.0
     ambiguous: bool = False
@@ -369,9 +390,20 @@ class GestaltMerge:
 
         taken: set[str] = set()
         weights = dict(self.cell_weight)
+        # 轮转起点。0 = 从各格第 1 项开始（历史行为）。
+        #
+        # **为什么要能挪开第 1 项**：实测每个格式塔视角输出的第 1 项里，
+        # 是真关键项的比例只有 2.0%（v3）/ 3.4%（v9），而第 3 项是 16.2% / 9.8%。
+        # `figure-ground` 的第 1 项命中率是 0%——它从来不放关键项在第 1 位。
+        #
+        # 而轮转规则是「每轮每格取第 N 项」，6 个格子在第一轮就填满 6 个名额，
+        # 于是每个视角的第 2、3、4 项永远轮不到。**合并只读到了第 1 项。**
+        #
+        # 详见 `docs/first-item-bias.md`。默认 0，保持既有行为。
+        start_depth = self.start_depth
         if all(w == 1 for w in weights.values()) or not weights:
             # 旧行为：每轮每格各取 1 项
-            depth = 0
+            depth = start_depth
             max_depth = max((len(items) for _, items in unique_cells), default=0)
             while depth < max_depth and len(chosen) < budget:
                 for _, items in unique_cells:
@@ -513,6 +545,7 @@ def merge_readings(
     entropy_tau: float = 0.6,
     gap_quorum: float = 0.5,
     dedupe_variants: bool = False,
+    start_depth: int = 0,
 ) -> GestaltMerge:
     """合并规则：
 
@@ -589,6 +622,7 @@ def merge_readings(
         ambiguous=ambiguous,
         notes=tuple(notes),
         dedupe_variants=dedupe_variants,
+        start_depth=start_depth,
     )
 
 
@@ -711,6 +745,12 @@ class HiveConfig:
     """是否在分配名额前把「同一词根的不同碎片」收成一个候选。
 
     默认 False 保持既有行为。理由与实测见 `GestaltMerge.dedupe_variants`。
+    """
+
+    start_depth: int = 0
+    """轮转从各格第几项开始。0 = 第 1 项（历史行为）。
+
+    默认 0 保持既有行为。理由与实测见 `GestaltMerge.start_depth`。
     """
 
 
@@ -863,6 +903,7 @@ def run_hive_chain(
             entropy_tau=config.entropy_tau,
             gap_quorum=config.gap_quorum,
             dedupe_variants=getattr(config, "dedupe_variants", False),
+            start_depth=getattr(config, "start_depth", 0),
         )
         last_merge = merge
         emit(
