@@ -175,26 +175,38 @@ class LearningReport:
         return [len(r.gaps) for r in self.rounds]
 
 
-def _questions_from(knowledge: Sequence[str], gaps: Sequence[str]) -> tuple[str, ...]:
+def _questions_from(knowledge: Sequence[str], gaps: Sequence[str], material: str = "") -> tuple[str, ...]:
     """从新学到的东西里生成疑问。
 
-    规则（刻意保守）：
-    - 知识条目里出现问号、或者含「取决于/需要确认/尚未」这类词 -> 它是一个开放点
-    - 每条知识最多生成一个疑问
-    - **不生成「重复原标题」的疑问**——那等于空转
+    ## 走过两条路，第一条基本不触发
 
-    这里不做 NLP：疑问就是知识条目本身加一个追问标记，
-    因为机械层没有语言理解能力，硬造问句只会得到假问题。
+    **第一条（保守规则）**：知识含「取决于/需要确认/尚未」这类标记词才算开放点。
+    问题是真实检索到的知识**绝大多数是陈述句**，一条标记都没有——
+    端到端实测：学到 1 条知识，疑问 **0** 条。
+
+    **第二条（词边界）**：知识里提到、材料里没有的**名词性概念**，
+    就是「材料缺的一环」的字面证据。用 `hive_ask`（jieba 分词 + 词性过滤）。
+
+    现在优先走第二条，第一条作为兜底（jieba 没装时用）。
     """
+    if material:
+        from .hive_ask import available as _ask_available
+        from .hive_ask import questions_from_gap
+
+        if _ask_available():
+            out = questions_from_gap(material, knowledge, gaps)
+            if out:
+                return out
+
     markers = ("取决于", "需要确认", "尚未", "不确定", "视情况", "待定")
-    out: list[str] = []
+    fallback: list[str] = []
     for k in knowledge:
         if k in gaps:
             continue
         opened = "？" in k or "?" in k or any(m in k for m in markers)
-        if opened and k not in out:
-            out.append(k)
-    return tuple(out)
+        if opened and k not in fallback:
+            fallback.append(k)
+    return tuple(fallback)
 
 
 def run_learning_chain(
@@ -232,7 +244,7 @@ def run_learning_chain(
             # 只问第一个缺口：一次补一个，避免知识洪水冲淡原有结构
             fetched = source.query(gaps[0], limit=3)
 
-        new_q = _questions_from(fetched, gaps)
+        new_q = _questions_from(fetched, gaps, current)
         rnd = LearningRound(round_index=i, gaps=gaps, fetched=fetched, new_questions=new_q)
         report.rounds.append(rnd)
         report.final = final
