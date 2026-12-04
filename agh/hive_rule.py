@@ -453,7 +453,7 @@ class MechanicalWorker:
             chosen, ground = order_items(material, items)
         else:
             chosen, ground = self._figure_ground(sents, items)
-        gaps = self._gaps(sents, items)
+        gaps = self._gaps(sents, items, exclude=set(chosen))
         denom = max(1, len(chosen) + len(gaps))
         closure = len(chosen) / denom
         return GestaltReading(
@@ -503,7 +503,7 @@ class MechanicalWorker:
         half = max(1, len(ranked) // 2)
         chosen = ranked[:half]
         ground = ranked[half:]
-        gaps = self._gaps(sents, items)
+        gaps = self._gaps(sents, items, exclude=set(chosen))
         denom = max(1, len(chosen) + len(gaps))
         return GestaltReading(
             cell=self.name,
@@ -698,16 +698,35 @@ class MechanicalWorker:
         ground = [i for i in items if i not in chosen]
         return (chosen or items[:1]), ground
 
-    def _gaps(self, sents: list[str], items: list[str]) -> list[str]:
-        """缺口语义太强，机械版只报「缺口句里出现、但不在主干里」的项，另加整句短语。"""
+    def _gaps(self, sents: list[str], items: list[str], *, exclude: set[str] | None = None) -> list[str]:
+        """缺口语义太强，机械版只报「缺口句里出现、但不在主干里」的项，另加整句短语。
+
+        ## 修过两个缺陷
+
+        1. **句子级去重**：同一句可能被多个视角各读一遍，
+           原来只对产出项去重，句子没去重，导致同一批词重复出现在结果里
+           （实测其中一题 `make_context` 出现 5 次）。
+        2. **不报已经在 figure 里的项**：`items` 是全量候选，
+           原来把「出现在缺口句里的所有项」都报出来，包括已经被选为图形主体、
+           根本没缺的那些。缺口应当只报「缺的」。
+
+        注意这里仍然只做字面判断：真缺口需要判断「机制链缺了哪一环」，
+        那是 `hive_gap` 与后续模块的事，不在这一层。
+        """
         out: list[str] = []
+        seen_sent: set[str] = set()
+        skip = exclude or set()
         for sent in sents:
             if not any(m in sent for m in _GAP_MARKERS):
                 continue
-            for item in items:
-                if item in sent and item not in out:
-                    out.append(item)
             stripped = sent.strip()
+            if stripped in seen_sent:
+                continue
+            seen_sent.add(stripped)
+            for item in items:
+                # 只报「缺口句里出现、且不是图形主体」的项
+                if item in sent and item not in out and item not in skip:
+                    out.append(item)
             if 4 <= len(stripped) <= 30 and stripped not in out:
                 out.append(stripped)
         return out

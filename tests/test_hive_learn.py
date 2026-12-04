@@ -82,13 +82,20 @@ def test_new_questions_come_from_new_knowledge() -> None:
 
 
 def test_stagnant_flag() -> None:
-    """`LearningRound.stagnant` 要如实反映有没有学到东西。"""
+    """`LearningRound.stagnant` 要如实反映有没有学到东西。
+
+    注意：缺口过滤在 v5.8.0 之后变了（不再把已进 figure 的项当缺口），
+    所以这里要**先取真实缺口**再构造知识源，不能硬编码词。
+    """
     c = CASES_V3[0]
     r = run_learning_chain(c.material, [W], NullSource(), cfg=CFG, max_learn_rounds=3)
     assert all(rr.stagnant for rr in r.rounds)
 
-    src = DictSource(["目录结构改 由后台线程统一处理"])
+    gaps = r.rounds[0].gaps if r.rounds else ()
+    assert gaps, "v3 上过滤后没有缺口，测试前提变了"
+    src = DictSource([gaps[0] + " 由后台线程统一处理"])
     r2 = run_learning_chain(c.material, [W], src, cfg=CFG, max_learn_rounds=2)
+    assert r2.rounds[0].fetched, "构造的知识源没匹配上，测试前提变了"
     assert not r2.rounds[0].stagnant, "查到了东西却标记为 stagnant"
 
 
@@ -106,18 +113,24 @@ def test_gaps_are_filtered_before_query() -> None:
             assert len(g) >= 4, f"过滤后仍有过短碎片：{g}"
 
 
-def test_v9_has_almost_no_clean_gaps() -> None:
-    """v9 上几乎不存在干净缺口——**已知限制，钉住**。
+def test_v9_has_few_clean_gaps() -> None:
+    """v9 上的干净缺口极少——**已知限制，钉住**。
 
-    v9 的缺口全部来自背景段（机制段一个都没检出）。
-    如果哪天 v9 能检出机制缺口了，说明缺口检测改进了，
+    v5.8.0 时是 3 个；修掉「已进 figure 的项仍被当缺口」之后变成 9 个，
+    而且质量变好了（出现了 `键怎么切`、`哪些键挤` 这种真疑问）。
+
+    和 v9 的 44 个原始缺口相比仍是极少数——绝大多数原缺口是背景噪声。
+    如果哪天这里显著变多，说明缺口检测真的改进了，
     应当更新 docs/gap-detection-is-wrong.md 并放宽这条。
     """
     from agh.cases_v9 import CASES_V9
     from agh.hive import run_hive_chain
 
     kept = 0
+    raw = 0
     for c in CASES_V9:
         g = run_hive_chain(c.material, [W], cfg=CFG).final.open_gaps
+        raw += len(g)
         kept += len(filter_gaps(g, c.material))
-    assert kept <= 5, f"v9 上保留 {kept} 个缺口，超出预期（原本全是背景噪声）"
+    assert kept <= 12, f"v9 上保留 {kept} 个缺口，超出预期"
+    assert kept < raw * 0.4, f"过滤后仍保留 {kept}/{raw}，说明过滤没起作用"

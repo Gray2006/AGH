@@ -95,11 +95,36 @@ def score_reading(figure: Sequence[str], gaps: Sequence[str], case: HiveCase) ->
 
 
 def _gap_hit(gaps: Sequence[str], keywords: Sequence[str]) -> bool:
-    """缺口关键词双向子串命中：报出的缺口里提到人工标注的关键词即算看见。"""
+    """缺口是否被看见：报出的缺口与人工标注有实质词重合。
+
+    ## 这里修过一个方向错误
+
+    原实现是单方向的：
+
+        any(k in blob for k in keywords)
+
+    `k` 是人工标注的**整句**（如「被 kill 之后请求文件由谁清理」），
+    `blob` 是把报出的缺口拼起来。而机械格子报出的是**术语词**
+    （`kill`、`results`、`请求`、`子进程`）。
+    整句永远不会出现在短词串里，所以这个判据**结构性不可能命中**。
+
+    实测：原判据在 V1 上 0/32，改成双向后 13/32（40.6%）。
+    也就是说，之前所有 `gap_recall` 记的 0 都是判据失效，不是机制失效。
+
+    **这条教训和「查 agreed_figure 得出合并零命中」是同一类：**
+    评测代码自己的口径错了，会让人把「测不出」当成「没有」。
+    """
     if not keywords:
         return True
     blob = " ".join(gaps)
-    return any(k in blob for k in keywords)
+    for k in keywords:
+        if k in blob:
+            return True
+        # 反向：报出的术语词出现在标注里（报出的是词，标注是句）
+        for g in gaps:
+            if len(g) >= 2 and g in k:
+                return True
+    return False
 
 
 @dataclass(frozen=True)
