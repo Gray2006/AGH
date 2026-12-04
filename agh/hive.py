@@ -255,6 +255,22 @@ class GestaltMerge:
 
     **默认空**（全 1），保持既有行为不变。启用方式见 `with_cell_weights`。
     """
+    dedupe_variants: bool = False
+    """是否在分配名额前把「同一词根的不同碎片」收成一个候选。
+
+    **为什么要它**：背景段把同一个词说了四遍，切分器从不同句子切出
+    `目录结构`、`目录结构改`、`目录结构评审` 等变体，各占一个名额；
+    关键项只说一次，只切出一两个碎片。结果名额被背景词的变体吃光。
+
+    v5.22.0 实证（v3 的 gx-01）：6 个名额 4 个被 `目录结构` 的变体占掉，
+    关键项只进 1 个。
+
+    更麻烦的是 Jaccard 独特性信号在这里**帮倒忙**——这些变体字面不同，
+    看起来独特，反而被奖励各占一名额。
+
+    **默认 False**，保持既有行为不变。它改变的是数字，
+    必须先在多套题库上验证收益是否真实。
+    """
     consensus: float = 0.0
     entropy: float = 0.0
     ambiguous: bool = False
@@ -332,6 +348,24 @@ class GestaltMerge:
                 continue
             seen_sig.add(sig)
             unique_cells.append((name, items))
+
+        # 1.5) **变体收束**：把「同一噪声源的不同碎片」收成一个候选。
+        #
+        # 为什么在这里而不是在打分里：打分看的是「这一项在多少视角里出现」，
+        # 而变体（`目录结构` / `目录结构改` / `目录结构评审`）分散在不同格子、
+        # 不同名次上，每个看起来都只被少数格子提到，谁也拿不到高分。
+        # 但它们其实是一个东西。必须在**入队前**收束。
+        #
+        # v5.22.0 实证（gx-01）：6 个名额里 4 个被 `目录结构` 的三个变体占掉，
+        # 关键项只进了 1 个。背景段把「目录结构」说了四遍，切出多个变体；
+        # 关键项只说一次，只切出一两个碎片。**背景词靠变体多占名额。**
+        #
+        # 注意：Jaccard 独特性信号在这里帮了倒忙——它把这些变体当成
+        # 互不相同的项，反而奖励它们各占一名额。
+        if self.dedupe_variants:
+            from .hive_cluster import dedupe_variants
+
+            unique_cells = [(name, tuple(dedupe_variants(items))) for name, items in unique_cells]
 
         taken: set[str] = set()
         weights = dict(self.cell_weight)
@@ -478,6 +512,7 @@ def merge_readings(
     contest_tau: float = 0.34,
     entropy_tau: float = 0.6,
     gap_quorum: float = 0.5,
+    dedupe_variants: bool = False,
 ) -> GestaltMerge:
     """合并规则：
 
@@ -553,6 +588,7 @@ def merge_readings(
         entropy=entropy,
         ambiguous=ambiguous,
         notes=tuple(notes),
+        dedupe_variants=dedupe_variants,
     )
 
 
@@ -670,6 +706,12 @@ class HiveConfig:
     gap_quorum: float = 0.5
     converge_patience: int = 2
     """连续多少轮共缺口不减少就停：防止 reframe 变成无限自问自答。"""
+
+    dedupe_variants: bool = False
+    """是否在分配名额前把「同一词根的不同碎片」收成一个候选。
+
+    默认 False 保持既有行为。理由与实测见 `GestaltMerge.dedupe_variants`。
+    """
 
 
 @dataclass(frozen=True)
@@ -820,6 +862,7 @@ def run_hive_chain(
             contest_tau=config.contest_tau,
             entropy_tau=config.entropy_tau,
             gap_quorum=config.gap_quorum,
+            dedupe_variants=getattr(config, "dedupe_variants", False),
         )
         last_merge = merge
         emit(
