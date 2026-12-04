@@ -152,17 +152,24 @@ def test_real_coverage_is_five_of_twelve() -> None:
 
 
 def test_cases_that_iterate_are_exactly_the_ones_with_gaps() -> None:
-    """**核心不变量**：能迭代的题，必须正好是「过滤后有缺口」的题。
+    """**只在 v9 上成立的等价关系**，不是通用能力。
 
-    这条钉住回路的**精确性**，比覆盖率数字更重要：
+    v9（12 题，自造规整文本）：能迭代的题 == 过滤后有缺口的题，两集合相等。
 
-      - 有缺口却不查 → 漏（该学的不学）
-      - 没缺口却去查 → 过度触发（会冲淡本来清楚的结构）
+    **但这不泛化。** 在 v3（30 题真实散文）上实测：
 
-    实测两集合完全相等：有真缺口 {gs-01,05,06,08,10} = 能跑 {gs-01,05,06,08,10}。
+        有真缺口 28 题，能迭代 11 题，漏 17 题
 
-    这比「覆盖率越高越好」是更对的判据。如果哪天两者不等，
-    说明要么漏了要么过度触发，都必须查。
+    漏的那些，缺口词是 `出账之前`/`校验之前`/`归档之前`/`派单之前`/
+    `入库之前`/`放量之前`/`升级之前`——7 题共用同一个句式模板，
+    根本不是机制缺口。另有一些是切坏的前缀（`仓库里三种`）。
+
+    原因：v9 的衔接词是我写进去的（「否则」「不然」「就交给」），
+    v3 的散文靠上下文衔接，不靠连接词。缺口检测依赖字面连接词，
+    所以在 v9 上能工作，在散文上产出套话碎片。
+
+    详见 docs/precision-on-v9-does-not-generalize.md。
+    本测试只钉住 v9 的行为，**不要**据此声称回路判断精确。
     """
     from agh.hive import run_hive_chain
     from agh.hive_gap import filter_gaps
@@ -178,6 +185,34 @@ def test_cases_that_iterate_are_exactly_the_ones_with_gaps() -> None:
             iterates.append(c.case_id)
 
     assert has_gap == iterates, (
-        f"有缺口的题 {has_gap} 与能迭代的题 {iterates} 不一致。"
-        "有缺口不查是漏，没缺口去查是过度触发，两者都要查清。"
+        f"v9 上有缺口的题 {has_gap} 与能迭代的题 {iterates} 不一致。"
+        "注意：这个等价只在 v9 上成立，v3 上实测漏 17 题。"
+    )
+
+
+def test_v3_gaps_are_mostly_template_noise() -> None:
+    """**钉住 v3 的真实表现**：报出的缺口大量是模板套话，不是机制缺口。
+
+    实测 28 题报出缺口，能迭代的只有 11 题。漏掉的 17 题里，
+    `出账之前`/`校验之前`/`归档之前`/`派单之前`/`入库之前`/`放量之前`/
+    `升级之前` 这 7 个共用「X 之前」句式模板。
+
+    这条测试防止以后又把 v9 的表现当成通用能力。
+    如果哪天 v3 上的套话被正确排除了，这条会失败，届时更新文档。
+    """
+    from agh.cases_v3 import CASES_V3
+    from agh.hive import run_hive_chain
+    from agh.hive_gap import filter_gaps
+
+    template_suffix = "之前"
+    template_hits = 0
+    for c in CASES_V3:
+        final = run_hive_chain(c.material, [W], cfg=CFG).final
+        gaps = filter_gaps(tuple(final.open_gaps), c.material) if final.open_gaps else ()
+        if gaps and gaps[0].endswith(template_suffix):
+            template_hits += 1
+
+    assert template_hits >= 5, (
+        f"v3 上以「之前」结尾的套话缺口只有 {template_hits} 个，"
+        "少于预期——若缺口检测真的改进了，请更新本测试与文档"
     )
