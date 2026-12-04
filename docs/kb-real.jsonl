@@ -1,0 +1,6 @@
+{"q": "环形缓冲区与旧段回收", "a": "环形缓冲区是固定大小的队列结构，写入指针追上读取指针时表示缓冲区已满，此时新写入会覆盖最旧的数据", "src": "https://zhuanlan.zhihu.com/p/9932669223"}
+{"q": "环形缓冲区与旧段回收", "a": "epoch-based reclamation 延迟释放已退休的对象，直到所有来自更早执行代际的读者都完成访问为止", "src": "https://alikoker.com.tr/en/wiki/epoch-based-reclamation"}
+{"q": "环形缓冲区与旧段回收", "a": "epoch-based reclamation 的代价从读者侧转移到释放侧，读取几乎免费，但未回收对象数量会增长", "src": "https://arxiv.org/pdf/1712.01044"}
+{"q": "死信队列与补偿", "a": "补偿机制指消息队列中某条消息处理失败时通过重试等手段重新处理，直到成功为止", "src": "https://bbs.huaweicloud.com/blogs/408758"}
+{"q": "死信队列与补偿", "a": "当消息在主队列中处理失败并满足条件如重试次数超限，消息会被转移到死信队列 DLQ，供后续分析、修复或人工干预", "src": "https://blog.csdn.net/Dontla/article/details/160634575"}
+{"q": "死信队列与补偿", "a": "死信队列通过监听对异常消息进行补偿和进一步处理，帮助实现消息跟踪、异常处理与延迟消息处理", "src": "https://developer.aliyun.com/article/1533568"}

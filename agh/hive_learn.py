@@ -133,6 +133,19 @@ class LearningRound:
     这是「空转不是学习」的判据。
     """
 
+    query: str = ""
+    """这轮实际拿去检索的查询词。
+
+    记录它是为了让「疑问驱动下一轮」可追溯——否则无法说明
+    第二轮的查询是从哪来的。
+    """
+
+    followup: str = ""
+    """这轮的**疑问**转成的下一轮查询词。
+
+    空表示这轮没产生值得追问的疑问，下一轮退回用缺口检索。
+    """
+
     @property
     def stagnant(self) -> bool:
         """这一轮有没有真的学到东西。"""
@@ -173,6 +186,51 @@ class LearningReport:
     @property
     def gap_trace(self) -> list[int]:
         return [len(r.gaps) for r in self.rounds]
+
+
+def _followup_from(questions: Sequence[str]) -> str:
+    """把疑问转成下一轮的检索词。
+
+    ## 为什么需要这一步
+
+    在它之前，回路是这样的：
+
+        读到缺口 -> 查 -> 产生疑问 -> （疑问只被记下来，没有下一次）
+
+    疑问只是账本上的一行，不影响下一轮查什么。那不叫迭代，叫记录。
+    有了这一步，下一轮的查询由**上一轮的好奇心**决定：
+
+        读 -> 缺口 -> 查 -> 疑问 -> 拿疑问去查 -> 新知识 -> 再疑问 ...
+
+    这是「自我迭代」在机制上的最小实现。
+
+    ## 怎么转
+
+    疑问句本身不适合直接当查询词（长、含疑问语气）。
+    这里取疑问里的**引号内概念**——那正是「材料里没提的那一环」：
+
+        「代际」材料里没提，而知识说「旧段回收采用 epoch 代际机制」...
+        -> 检索词 = 代际
+
+    取不到概念就返回空，下一轮退回用缺口检索。
+    **不猜、不硬造**——宁可退回缺口，也不要拿一句问话去撞检索引擎。
+    """
+    import re
+
+    for q in questions:
+        # 概念位是句首「」里的内容
+        m = re.match(r"^「([^」]+)」", q.strip())
+        if m:
+            term = m.group(1).strip()
+            if term:
+                return term
+        # 备用：从「和「X」的理解」里取
+        m2 = re.search(r"关于「([^」]+)」", q)
+        if m2:
+            term = m2.group(1).strip()
+            if term:
+                return term
+    return ""
 
 
 def _questions_from(knowledge: Sequence[str], gaps: Sequence[str], material: str = "") -> tuple[str, ...]:
@@ -228,6 +286,9 @@ def run_learning_chain(
     stagnant_run = 0
 
     current = material
+    # 上一轮疑问转成的查询词。空表示没疑问，退回用缺口检索。
+    pending_followup = ""
+
     for i in range(max_learn_rounds):
         chain = run_hive_chain(current, workers, cfg=cfg)
         final = chain.final
@@ -239,13 +300,27 @@ def run_learning_chain(
         raw_gaps = tuple(final.open_gaps)
         gaps = filter_gaps(raw_gaps, current) if raw_gaps else ()
 
+        # 查询词的选择顺序：
+        #   1. 上一轮的问疑问（这正是「自我迭代」——上一轮的好奇心决定这一轮查什么）
+        #   2. 没有疑问时退回缺口
+        # 一次只问一个，避免知识洪水冲淡原有结构。
+        query = pending_followup or (gaps[0] if gaps else "")
+
         fetched: tuple[str, ...] = ()
-        if gaps:
-            # 只问第一个缺口：一次补一个，避免知识洪水冲淡原有结构
-            fetched = source.query(gaps[0], limit=3)
+        if query:
+            fetched = source.query(query, limit=3)
 
         new_q = _questions_from(fetched, gaps, current)
-        rnd = LearningRound(round_index=i, gaps=gaps, fetched=fetched, new_questions=new_q)
+        # 把疑问转成下一轮的检索词。空疑问 -> 空 followup -> 下一轮退回缺口。
+        followup = _followup_from(new_q)
+        rnd = LearningRound(
+            round_index=i,
+            gaps=gaps,
+            fetched=fetched,
+            new_questions=new_q,
+            query=query,
+            followup=followup,
+        )
         report.rounds.append(rnd)
         report.final = final
 
@@ -254,6 +329,8 @@ def run_learning_chain(
             if stagnant_run >= max_stagnant:
                 report.closed_reason = "stagnant: 没有查到新知识"
                 break
+            # 查不到时清掉 followup，下一轮换回缺口，不要反复撞同一个词
+            pending_followup = ""
             continue
         stagnant_run = 0
 
@@ -265,9 +342,7 @@ def run_learning_chain(
         current = current + "".join(fresh)
         report.material = current
 
-        if not new_q:
-            # 学到了但没产生疑问：这一轮信息增益到头了
-            pass
+        pending_followup = followup
     else:
         report.closed_reason = "max-rounds"
 

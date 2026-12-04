@@ -89,6 +89,9 @@ STOP_TERMS = frozenset(
 
 _SENT_SPLIT = re.compile(r"[。；;！!？?\n]")
 
+_EN_COMPOUND = re.compile(r"[A-Za-z][A-Za-z0-9]*(?:[-_][A-Za-z0-9]+)+")
+"""连字符/下划线连接的英文复合词，如 `epoch-based`。jieba 会把它拆开。"""
+
 
 def available() -> bool:
     """jieba 装没装。上层据此决定走分词路径还是保守规则。"""
@@ -99,10 +102,32 @@ def terms(text: str, *, min_len: int = 2) -> list[str]:
     """抽名词性术语，按出现顺序去重。
 
     没装 jieba 时返回空——**不要退回字符滑窗**，那条路已证明是错的。
+
+    ## 修过：英文复合词被拆成单词
+
+    jieba 把 `epoch-based reclamation` 切成 `epoch` / `based` / `reclamation`，
+    于是同一个术语被当成三个「材料缺的概念」，疑问里连续出现三次。
+    这里先把连字符连接的英文串合并成一个术语。
     """
     if not _HAS_JIEBA or not text:
         return []
     out: list[str] = []
+    for whole in _EN_COMPOUND.findall(text):
+        if whole not in out:
+            out.append(whole)
+    compounds = [t for t in out if _EN_COMPOUND.fullmatch(t)]
+    for word, flag in _pseg.cut(text):
+        w = word.strip()
+        if len(w) < min_len or w in STOP_TERMS:
+            continue
+        if not (flag in NOUN_TAGS or flag.startswith("n")):
+            continue
+        # 已被合并进英文复合词的单个单词，不要再单独出现
+        if any(w != t and w in t for t in compounds):
+            continue
+        if w not in out:
+            out.append(w)
+    return out
     for word, flag in _pseg.cut(text):
         w = word.strip()
         if len(w) < min_len or w in STOP_TERMS:
