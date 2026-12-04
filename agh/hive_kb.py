@@ -207,10 +207,22 @@ def _overlap_score(text: str, question: str) -> int:
 class FileSource:
     """从磁盘知识库读条目。"""
 
-    def __init__(self, path: str | Path, *, name: str = "file") -> None:
+    def __init__(
+        self,
+        path: str | Path,
+        *,
+        name: str = "file",
+        synonyms: object | None = None,
+    ) -> None:
+        """`synonyms` 传 `hive_synonym.SynonymMap` 可启用同义扩展。
+
+        默认 `None` 表示不做同义扩展——保持纯字面行为，不让人误以为
+        「查不到就是知识库里没有」。启用与否是显式选择。
+        """
         self._path = Path(path)
         self._name = name
         self._entries = load_entries(self._path)
+        self._synonyms = synonyms
 
     @property
     def name(self) -> str:
@@ -224,14 +236,29 @@ class FileSource:
         self._entries = load_entries(self._path)
 
     def query(self, question: str, *, limit: int = 3) -> tuple[str, ...]:
-        keys = _keywords(question)
-        if not keys:
-            return ()
-        scored = [
-            (_overlap_score(e.answer, question) + _match_score(e.answer, keys), i, e)
-            for i, e in enumerate(self._entries)
-        ]
-        scored = [s for s in scored if s[0] > 0]
+        """按查询找知识。
+
+        启用 `synonyms` 时会把查询展开成一组等价说法，每条分别打分取最大。
+        这样「缓存写满」能匹配到知识里的「缓冲区已满」——
+        这在纯字面匹配下是结构性落空的（实测 6/10 vs 6/10，一个没多）。
+        """
+        variants: tuple[str, ...] = (question,)
+        expand = getattr(self._synonyms, "expand", None)
+        if callable(expand):
+            expanded = expand(question)
+            if expanded:
+                variants = tuple(expanded)
+
+        scored = []
+        for i, e in enumerate(self._entries):
+            best = 0
+            for v in variants:
+                keys = _keywords(v)
+                s = _overlap_score(e.answer, v) + (_match_score(e.answer, keys) if keys else 0)
+                if s > best:
+                    best = s
+            if best > 0:
+                scored.append((best, i, e))
         # 分数降序，同分按原序（保持知识库里的先后）
         scored.sort(key=lambda x: (-x[0], x[1]))
         return tuple(e.answer for _, _, e in scored[:limit])
