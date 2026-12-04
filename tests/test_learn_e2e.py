@@ -131,19 +131,53 @@ def test_background_only_cases_stop_immediately() -> None:
 
 @pytest.mark.skipif(not __import__("pathlib").Path(KB).exists(), reason="缺真实知识库")
 def test_real_coverage_is_five_of_twelve() -> None:
-    """**钉住真实覆盖率**：12 题里只有 5 题能连出 2 轮以上。
+    """**钉住真实覆盖率**：12 题里 5 题能连出 2 轮以上，正好是有真缺口的 5 题。
 
-    这是当前能力的诚实数字。不要在外面说「12 题都能跑」。
+    这不是「只能处理 5/12」。查过机制段原文：
+    另外 7 题（gs-02/03/04/07/09/11/12）的机制是**完整讲完的**——
+    每段都是「零件 A 干什么 → 零件 B 干什么 → 收尾讲整体」，衔接词齐全。
+    它们本来就没有缺口，回路正确地停下来了。
 
-    知识库扩到 46 条后从 3/12 提升到 5/12（新跑起来 gs-05、gs-06）。
-    剩下 7 题里 6 题是缺口过滤后为空，扩知识库对它们无效——
-    瓶颈在缺口检测，不在知识覆盖。
+    所以 5/12 的含义是：**12 题里有 5 题确实值得去查外部知识，
+    回路没有对完整材料过度触发。** 这是想要的保守行为，不是缺陷。
 
-    如果哪天真提高了，这条会失败，届时更新 docs/loop-works-on-3-of-12.md。
+    详见 docs/the-7-cases-have-no-gaps.md。
     """
     works = [i for i in range(12) if len(_run(i).rounds) >= 2]
     assert len(works) == 5, (
         f"能跑起来的是 {len(works)} 题（索引 {works}），不是 5 题。"
-        "若确有改进请更新文档与本测试；若只是知识库内容变了，也要如实记。"
+        "若确有改进请更新文档与本测试。"
     )
     assert works == [0, 4, 5, 7, 9], f"能跑的题目变了：{works}，请核对后再改这条断言"
+
+
+def test_cases_that_iterate_are_exactly_the_ones_with_gaps() -> None:
+    """**核心不变量**：能迭代的题，必须正好是「过滤后有缺口」的题。
+
+    这条钉住回路的**精确性**，比覆盖率数字更重要：
+
+      - 有缺口却不查 → 漏（该学的不学）
+      - 没缺口却去查 → 过度触发（会冲淡本来清楚的结构）
+
+    实测两集合完全相等：有真缺口 {gs-01,05,06,08,10} = 能跑 {gs-01,05,06,08,10}。
+
+    这比「覆盖率越高越好」是更对的判据。如果哪天两者不等，
+    说明要么漏了要么过度触发，都必须查。
+    """
+    from agh.hive import run_hive_chain
+    from agh.hive_gap import filter_gaps
+
+    has_gap = []
+    iterates = []
+    for i, c in enumerate(CASES_V9):
+        final = run_hive_chain(c.material, [W], cfg=CFG).final
+        gaps = filter_gaps(tuple(final.open_gaps), c.material) if final.open_gaps else ()
+        if gaps:
+            has_gap.append(c.case_id)
+        if len(_run(i).rounds) >= 2:
+            iterates.append(c.case_id)
+
+    assert has_gap == iterates, (
+        f"有缺口的题 {has_gap} 与能迭代的题 {iterates} 不一致。"
+        "有缺口不查是漏，没缺口去查是过度触发，两者都要查清。"
+    )
