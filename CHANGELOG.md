@@ -1,4 +1,4 @@
-﻿# Changelog
+# Changelog
 
 格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)。
 
@@ -92,6 +92,30 @@
   `test_synonyms_improve_recall` 与 `test_synonyms_do_not_break_precision`。
 - **已知限制**：只覆盖表里写过的同义，表外仍落空。词表要人工维护，这是真实成本。
   `expand()` 是唯一扩展点，以后接词向量只需换它的实现，调用方不用改。
+
+**其四：端到端跑通多轮真实迭代**
+
+三个部件合起来跑（真实知识库 + 同义扩展 + 疑问驱动），gs-01 的结果：
+
+```
+第0轮 query='缓存写满'  查1 问1 followup='队列'
+第1轮 query='队列'     查3 问4 followup='补偿'
+第2轮 query='补偿'     查2 问1 followup='监听'
+第3轮 query='监听'     查1 问0 followup=''
+材料 231 -> 414 字，学到 4 条
+```
+
+**每一轮的查询词都来自上一轮的疑问。** 这是「疑问推动迭代」第一次完整跑通。
+
+但只有部分材料跑得起来：gs-01 四轮，gs-02/03/04 第 0 轮即停。
+原因不是 bug——这几题的原始缺口**全部来自背景句**
+（`接口文档没人愿意维护`、`值班安排的表格还没发出来`），
+`filter_gaps` 把它们全剔了，剔得对。它们的机制段没有「未办完」型标记词，
+而缺口检测只认标记词。这是已知能力上限。
+
+新增 `tests/test_learn_e2e.py`（6 条），核心是
+`test_round_two_query_comes_from_round_one_question` 与
+`test_background_only_cases_stop_immediately`（后者钉住上限）。
 
 ### [5.11.0] - 2026-12-04
 
