@@ -161,11 +161,18 @@ def cmd_evolve(args: argparse.Namespace) -> int:
     if args.llm_mutator:
         from .benchmarks import feature_pool as bench_features
         from .evolution_llm import LlmStrategyMutator
-        from .providers import make_client
+        from .providers_multi import make_client
 
         feature_pool = bench_features(benches) or sorted({f for b in benches for f in b.parent.features})
         node_pool = sorted({n for b in benches for n in b.skeleton.nodes})
-        client = make_client(args.provider, model=args.model, api_key_env=args.api_key_env)
+        # json_mode 显式开：变异器要的是结构化 JSON，不是散文。
+        # 若目标服务不支持 response_format，用 --provider ollama 之类自带兼容层的端点。
+        client = make_client(
+            args.provider,
+            model=args.model,
+            api_key_env=args.api_key_env,
+            json_mode=True,
+        )
         active_mutator = LlmStrategyMutator(feature_pool, node_pool, complete=client)
     if args.mode == "meta":
         from .meta import meta_evolve
@@ -585,6 +592,16 @@ def build_parser() -> argparse.ArgumentParser:
     doctor = sub.add_parser("doctor", help="环境自检")
     doctor.add_argument("--json", action="store_true")
     doctor.set_defaults(func=cmd_doctor)
+    mcp = sub.add_parser("mcp", help="以 MCP server 运行（供 Claude Desktop / Cursor 调用）")
+    mcp.add_argument(
+        "--kb",
+        default=None,
+        help="知识库路径，默认取 AGH_KB 环境变量或仓库自带的 docs/kb-real.jsonl",
+    )
+    mcp.set_defaults(func=cmd_mcp)
+    prov = sub.add_parser("providers", help="列出可接入的模型服务与协议")
+    prov.add_argument("--json", action="store_true")
+    prov.set_defaults(func=cmd_providers)
     audit_stats = sub.add_parser("audit-stats", help="按模型/小时统计一份日志")
     audit_stats.add_argument("--log", required=True)
     audit_stats.add_argument("--json", action="store_true")
@@ -779,6 +796,38 @@ def cmd_doctor(args: argparse.Namespace) -> int:
     else:
         print(render(report))
     return 0 if report.ok else 1
+
+
+def cmd_providers(args: argparse.Namespace) -> int:
+    """列出可接入的模型服务。三种协议：openai 兼容 / anthropic 原生 / gemini 原生。"""
+    from .providers_multi import list_providers
+
+    rows = list_providers()
+    if args.json:
+        print(json.dumps(rows, ensure_ascii=False, indent=2))
+        return 0
+    print(f"{'名称':<14} {'协议':<10} {'默认模型':<28} 密钥环境变量")
+    for r in rows:
+        env = r["api_key_env"] or "(不需要)"
+        print(f"{r['name']:<14} {r['protocol']:<10} {r['model']:<28} {env}")
+    print()
+    print(f"共 {len(rows)} 个。任何 OpenAI 兼容端点都可用 --base-url 指定。")
+    return 0
+
+
+def cmd_mcp(args: argparse.Namespace) -> int:
+    """以 MCP server 运行，走标准输入输出。
+
+    日志一律走 stderr——stdout 是协议通道，任何多余输出都会破坏握手。
+    """
+    import os
+
+    if args.kb:
+        os.environ["AGH_KB"] = args.kb
+    from .mcp_server import serve
+
+    print("AGH MCP server 已启动（stdio）。等待客户端握手…", file=sys.stderr)
+    return serve()
 
 
 def cmd_audit_stats(args: argparse.Namespace) -> int:

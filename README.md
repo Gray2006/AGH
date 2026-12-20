@@ -6,7 +6,7 @@
 按「冲突」与「未闭合」合并，没闭合的部分写回下一轮。治理层（签名、账本、哈希链、逐位重放）
 是这条链路的证据底座：跑完能证明每一格看见了什么、母体拿什么合、结论为什么这么下。
 
-> 状态：v5.13.0。链路与规则格子（零 token）已实现并测通；**真模型上的收益还没测**。
+> 状态：v5.14.0。链路与规则格子（零 token）已实现并测通；**真模型上的收益还没测**。
 > 数字与方法见 [docs/gestalt-hive.md](docs/gestalt-hive.md)，证据与负面结果见
 > [docs/what-it-proves.md](docs/what-it-proves.md)。
 
@@ -364,6 +364,69 @@ python -m agh                # 跑 M0，落盘 runs/m0/（等价 python scripts/
 | `agh/pipeline.py` | M0 编排、reducer、演示冻结层 |
 
 配置在 `config/frozen/`，阈值全部进冻结层，改配置会被锚点发现。文档在 [`docs/`](docs/)：实现报告、方案原文、两份引用/事实核验。
+
+## 两个方向的集成
+
+AGH 与外部模型的关系是**双向**的，两条路互不替代：
+
+```
+AGH      -> 模型     agh/providers*.py    AGH 出主意时问模型
+软件/模型 -> AGH      agh/mcp_server.py    软件让 AGH 干活
+```
+
+### 方向一：AGH 调用模型
+
+提供 17 个预设，覆盖三种协议：
+
+| 协议 | 服务 |
+|---|---|
+| OpenAI 兼容 | DeepSeek、OpenAI、OpenRouter、智谱、月之暗面、通义、豆包、混元、百川、MiniMax、Ollama、vLLM、Command Code |
+| Anthropic 原生 | Claude（`x-api-key` + 顶层 system） |
+| Gemini 原生 | Gemini（模型名在 URL、角色 `user`/`model`） |
+
+```bash
+agh providers                  # 列出全部预设与所需环境变量
+agh evolve --llm-mutator --provider anthropic
+agh evolve --llm-mutator --provider gemini --model gemini-2.5-flash
+agh evolve --llm-mutator --provider deepseek --api-key-env MY_KEY
+```
+
+任何 OpenAI 兼容端点都能用 `--base-url` 指定；未知 provider 名按兼容协议处理。
+
+两个模块的分工：`providers.py` 是原有的最小适配器（保持稳定，10 个脚本依赖它）；
+`providers_multi.py` 是并列的第二套，多协议且带密钥直传。后者把 `json_mode`
+默认改为 **False**——原来默认开会给不支持 `response_format` 的服务送 400。
+
+### 方向二：MCP 软件调用 AGH
+
+`agh/mcp_server.py` 是一个**零依赖**的 MCP server（手写 JSON-RPC 2.0 stdio，
+不引入官方 SDK）。暴露三个工具：
+
+| 工具 | 作用 |
+|---|---|
+| `agh_read` | 五视角读材料，返回整体图景、争议点、未闭合缺口 |
+| `agh_learn` | 读材料 → 找缺口 → 查知识库 → 产新疑问 → 再读 |
+| `agh_gaps` | 只做缺口检测，不查知识库 |
+
+接进 Claude Desktop（`claude_desktop_config.json`）：
+
+```json
+{
+  "mcpServers": {
+    "agh": {
+      "command": "python",
+      "args": ["-m", "agh.mcp_server"],
+      "env": {"AGH_KB": "G:/path/to/agh/docs/kb-real.jsonl"}
+    }
+  }
+}
+```
+
+或直接 `agh mcp --kb docs/kb-real.jsonl`。协议实现 `initialize` /
+`tools/list` / `tools/call` / `ping`；未实现 resources / prompts / sampling，
+收到会回 `-32601`。
+
+工具是只读推理：不写文件、不改配置、不发网络请求。
 
 ## 接真 LLM
 
