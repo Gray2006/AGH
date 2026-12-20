@@ -504,6 +504,30 @@ python -m pytest
 Run lint and the full suite before committing. After changing frozen config, rebuild the anchor with `python -m agh --refresh-anchor` and state the reason. See [CONTRIBUTING.md](CONTRIBUTING.md).
 ## Versioning and compatibility
 
+### Upgrading from PyPI 3.8.0 to 5.14.0
+
+The last published release on PyPI was **3.8.0**; 4.x and 5.x were never shipped.
+5.14.0 is the first release since then. The version number jumps two majors, but the
+change is **purely additive with no breaking changes**:
+
+| Check | Result |
+|---|---|
+| Modules | all 62 modules from 3.8.0 still present; 36 added |
+| CLI commands | all 20 commands from 3.8.0 still present; `hive`, `mcp`, `providers` added |
+| Dependencies | one addition: `jieba>=0.42` |
+| `SCHEMA_VERSION` | unchanged at `agh-3.1` |
+
+Existing scripts and imports keep working. The major bump reflects a repositioning
+(3.x was a "verifiable audit layer"; from 4.x the mainline returned to the gestalt hive
+chain, with the governance layer demoted to evidence substrate), not an API break.
+See the `## [4]` section of the CHANGELOG.
+
+```bash
+pip install -U agh-gestalt
+```
+
+This pulls in `jieba` (Chinese word boundaries, needed by the learning loop).
+
 - **2.x**: field and signature compatibility goes to a minor bump; score-semantics changes also go to a
   minor bump but must be tagged `Semantics` in the CHANGELOG and carry a calibration note in STATUS.
   Removing fields or changing signatures requires a major bump
@@ -512,6 +536,9 @@ Run lint and the full suite before committing. After changing frozen config, reb
   pretending otherwise
 - Historical numbers keep their calibration label; old reports are not recomputed and numbers from
   different calibrations are never compared side by side
+- **From 5.x**: only a new mechanism or a new corpus justifies a version bump; fixes, added tests and
+  documentation changes fold into the version they correct instead of claiming their own number
+  (see the versioning rules at the top of the CHANGELOG)
 
 ## About the author
 
