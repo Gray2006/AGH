@@ -108,12 +108,14 @@ class OpenAIChat:
             "messages": list(messages),
             "temperature": self.temperature,
         }
-        if self.json_mode:
-            base["response_format"] = {"type": "json_object"}
 
+        use_json = self.json_mode
         last: Exception | None = None
-        for attempt in range(self.retries + 1):
+        attempt = 0
+        while attempt <= self.retries:
             payload = dict(base)
+            if use_json:
+                payload["response_format"] = {"type": "json_object"}
             # 推理模型的 reasoning token 也算 completion；截断时放大预算重试
             payload["max_tokens"] = min(8192, self.max_tokens * (2**attempt))
             try:
@@ -126,10 +128,26 @@ class OpenAIChat:
                 if content is None:
                     raise ValueError("模型没有返回 content")
                 return str(content)
+            except urllib.error.HTTPError as exc:
+                # 一些中转站/端点不支持 response_format，会回 400。
+                # 去掉它再试一次，不消耗重试次数——避免为了一个字段换模型。
+                if exc.code == 400 and use_json:
+                    use_json = False
+                    last = exc
+                    continue
+                last = exc
+                if attempt < self.retries:
+                    time.sleep(1.5 * (attempt + 1))
+                    attempt += 1
+                else:
+                    break
             except (urllib.error.URLError, TimeoutError, KeyError, IndexError, ValueError) as exc:
                 last = exc
                 if attempt < self.retries:
                     time.sleep(1.5 * (attempt + 1))
+                    attempt += 1
+                else:
+                    break
         raise ProviderError(f"OpenAI 协议调用失败：{last}")
 
     def __call__(self, prompt: str) -> str:

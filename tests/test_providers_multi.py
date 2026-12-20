@@ -7,6 +7,8 @@ Gemini 模型名在 URL 里且角色叫 model。
 
 from __future__ import annotations
 
+import urllib.error
+
 import pytest
 
 from agh.providers_multi import (
@@ -85,6 +87,47 @@ def test_openai_grows_max_tokens_on_retry() -> None:
     c("hi")
     assert seen[0] == 100
     assert all(v <= 8192 for v in seen)
+
+
+def test_openai_drops_response_format_on_400_and_retries() -> None:
+    """中转站不支持 response_format 回 400 时，自动去掉再试一次。
+
+    这是为了「换模型不用重配」：只要模型走 OpenAI 兼容，JSON 模式
+    字段被拒不算失败。
+    """
+    seen: list[dict] = []
+
+    def transport(url, headers, payload):
+        seen.append(dict(payload))
+        if "response_format" in payload:
+            raise urllib.error.HTTPError(url, 400, "Bad Request", {}, None)
+        return {"choices": [{"message": {"content": "ok"}, "finish_reason": "stop"}]}
+
+    c = OpenAIChat(
+        base_url="https://x/v1", model="m", api_key="k", transport=transport, json_mode=True, retries=0
+    )
+    assert c("hi") == "ok"
+    assert len(seen) == 2
+    assert "response_format" in seen[0]
+    assert "response_format" not in seen[1]
+    # json_mode 属性不被永久改掉，下一次调用仍会先尝试带 json
+    assert c.json_mode is True
+
+
+def test_openai_other_400_still_fails() -> None:
+    calls = {"n": 0}
+
+    def transport(url, headers, payload):
+        calls["n"] += 1
+        raise urllib.error.HTTPError(url, 400, "Bad Request", {}, None)
+
+    c = OpenAIChat(
+        base_url="https://x/v1", model="m", api_key="k", transport=transport, json_mode=True, retries=1
+    )
+    with pytest.raises(ProviderError):
+        c("hi")
+    # 第一次带 json 400 -> 去掉重试 -> 再去掉后仍 400，共 3 次（2 次尝试 + 1）
+    assert calls["n"] == 3
 
 
 # ---------------------------------------------------------------- Anthropic

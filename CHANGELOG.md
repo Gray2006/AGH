@@ -93,6 +93,13 @@ Cursor 这类软件调 AGH。所谓「兼容主流 AI 软件」当时并不成�
 `make_client` / `AutonomousConfig`；`autonomous.py` 的变异器也改用
 `providers_multi` 并开 `json_mode=True`（与 `evolve` 一致）。
 
+**补漏（并入本版）：`response_format` 被拒时自动降级**
+
+一些中转站/端点不支持 `response_format`，会回 HTTP 400。原来只能报错，
+现在 `OpenAIChat` 遇到 400 且开了 `json_mode` 时，自动去掉该字段再试一次
+（不消耗重试次数，也不改 `self.json_mode`）。提示词本来就要求「只输出 JSON」，
+解析走 `extract_json`，所以去掉这个字段不影响契约。这样中转站换模型不用重配。
+
 ### [5.13.0] - 2026-12-04
 
 **主题：学习回路真正闭环——疑问驱动下一轮，同义表让知识真正流进来。**
