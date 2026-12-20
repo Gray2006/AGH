@@ -80,7 +80,11 @@ MAX_TEXT = 12_000
 
 
 def _kb_path() -> Path | None:
-    """知识库路径：环境变量 AGH_KB 优先，否则用仓库自带的 docs/kb-real.jsonl。
+    """知识库路径，按以下顺序找第一个存在的：
+
+    1. 环境变量 `AGH_KB`（用户显式指定，优先级最高）
+    2. 包内数据 `agh/data/kb-real.jsonl`（pip 安装后的位置）
+    3. 仓库内 `docs/kb-real.jsonl`（从源码目录跑时）
 
     找不到就返回 None——学习工具会退回 NullSource 语义（查不到知识），
     而不是报错。理由是「没有知识库」应当降级，不该让整个服务不可用。
@@ -89,8 +93,11 @@ def _kb_path() -> Path | None:
     if env:
         p = Path(env)
         return p if p.exists() else None
-    fallback = Path(__file__).resolve().parents[1] / "docs" / "kb-real.jsonl"
-    return fallback if fallback.exists() else None
+    here = Path(__file__).resolve().parent
+    for candidate in (here / "data" / "kb-real.jsonl", here.parent / "docs" / "kb-real.jsonl"):
+        if candidate.exists():
+            return candidate
+    return None
 
 
 def _truncate(text: str, limit: int = MAX_TEXT) -> str:

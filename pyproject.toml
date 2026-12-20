@@ -54,7 +54,7 @@ build-backend = "setuptools.build_meta"
 include = ["agh*"]
 
 [tool.setuptools.package-data]
-agh = ["py.typed"]
+agh = ["py.typed", "data/*.jsonl"]
 
 [tool.pytest.ini_options]
 pythonpath = ["."]

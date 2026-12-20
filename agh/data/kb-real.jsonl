@@ -1,0 +1,46 @@
+{"q": "环形缓冲区与旧段回收", "a": "环形缓冲区是固定大小的队列结构，写入指针追上读取指针时表示缓冲区已满，此时新写入会覆盖最旧的数据", "src": "https://zhuanlan.zhihu.com/p/9932669223"}
+{"q": "环形缓冲区与旧段回收", "a": "epoch-based reclamation 延迟释放已退休的对象，直到所有来自更早执行代际的读者都完成访问为止", "src": "https://alikoker.com.tr/en/wiki/epoch-based-reclamation"}
+{"q": "环形缓冲区与旧段回收", "a": "epoch-based reclamation 的代价从读者侧转移到释放侧，读取几乎免费，但未回收对象数量会增长", "src": "https://arxiv.org/pdf/1712.01044"}
+{"q": "死信队列与补偿", "a": "补偿机制指消息队列中某条消息处理失败时通过重试等手段重新处理，直到成功为止", "src": "https://bbs.huaweicloud.com/blogs/408758"}
+{"q": "死信队列与补偿", "a": "当消息在主队列中处理失败并满足条件如重试次数超限，消息会被转移到死信队列 DLQ，供后续分析、修复或人工干预", "src": "https://blog.csdn.net/Dontla/article/details/160634575"}
+{"q": "死信队列与补偿", "a": "死信队列通过监听对异常消息进行补偿和进一步处理，帮助实现消息跟踪、异常处理与延迟消息处理", "src": "https://developer.aliyun.com/article/1533568"}
+{"q": "令牌桶限流与预热", "a": "令牌桶算法按固定速率往桶里放令牌，请求取走令牌才能通过，桶里有余量时可以支持突发流量", "src": "https://www.cnblogs.com/ExMan/p/14448454.html"}
+{"q": "令牌桶限流与预热", "a": "Guava RateLimiter 提供令牌桶实现，包含平滑突发限流 SmoothBursty 与平滑预热限流 SmoothWarmingUp 两种", "src": "https://www.cnblogs.com/ExMan/p/14448454.html"}
+{"q": "令牌桶限流与预热", "a": "预热桶算法让系统在刚启动时只接受少量请求，在预热期内逐步爬坡放开速率，冷却后再降下来，避免冷启动瞬间压垮下游", "src": "https://juejin.cn/post/6844904190129471495"}
+{"q": "令牌桶限流与预热", "a": "限流应当包含排队机制、重试提示和优雅降级策略，而不是简单粗暴地拒绝请求", "src": "https://cloud.tencent.com/developer/article/2613696"}
+{"q": "增量抽取与日志捕获", "a": "数据库增量同步指不重复搬运历史数据，只持续捕获源库中新增修改删除的变化，再实时或准实时应用到目标库", "src": "https://bbs.csdn.net/weixin_42656416/article/details/100451446"}
+{"q": "增量抽取与日志捕获", "a": "增量日志解析通过监听数据库的二进制日志 binlog 变化来捕获数据变更事件，是构建实时数据管道的基础技术", "src": "https://blog.csdn.net/vbzcro_515/article/details/160189963"}
+{"q": "增量抽取与日志捕获", "a": "Canal Maxwell Databus DTS 都是基于 MySQL binlog 增量日志解析的工具，提供增量数据订阅与消费", "src": "https://juejin.cn/post/6844904170537877518"}
+{"q": "增量抽取与日志捕获", "a": "增量索引通过监听 binlog 变化，根据 binlog 中包含的信息只更新变化部分，不像全量索引那样扫全表", "src": "https://www.cnblogs.com/caicz/p/11009400.html"}
+{"q": "B+树索引与回表", "a": "B+树索引从根节点开始一层层向下搜索，每页按索引列建立页目录，因此页内查找很快", "src": "https://blog.nowcoder.net/n/15c92020835d4efcb4b18d61ddfd3399"}
+{"q": "B+树索引与回表", "a": "InnoDB 索引树的每个页有 level 值，叶子页 level=0 往上递增，ROOT 页 level 加一就是树的深度", "src": "https://edgar615.github.io/mysql-index-btree-data.html"}
+{"q": "B+树索引与回表", "a": "二级索引叶子节点存放主键值，查询要先查二级索引拿到主键再回聚簇索引取数据，这个流程叫回表", "src": "https://bbs.csdn.net/weixin_29217235/article/details/100426069"}
+{"q": "B+树索引与回表", "a": "回表有代价意味着额外的 B+树搜索，如果一条查询需要回表很多次，优化器可能放弃非聚簇索引改走全表扫描", "src": "https://bbs.csdn.net/weixin_31714129/article/details/100560009"}
+{"q": "B+树索引与回表", "a": "B+树插入需要检查插入顺序是否随机，随机插入会导致页分裂，应当考虑页分裂策略", "src": "https://bbs.csdn.net/weixin_29217235/article/details/100426069"}
+{"q": "B+树索引与回表", "a": "叶子节点一层所有记录的主键按从小到大排列并形成双向链表，便于范围查询", "src": "https://cloud.tencent.com/developer/article/2308497"}
+{"q": "一致性哈希与热点分片", "a": "一致性哈希把物理节点和请求键共同映射到同一逻辑哈希环，通过顺时针查找实现稳定路由", "src": "https://www.csdn.net/detail/weixin_30843121/206305"}
+{"q": "一致性哈希与热点分片", "a": "节点扩容缩容只影响相邻数据，传统哈希取模则会导致缓存雪崩", "src": "https://github.com/shining-stars-l/javaup/blob/master/docs/21-%E8%BF%9B%E9%98%B6%E8%AE%BE%E8%AE%A1%E4%B8%8E%E6%80%A7%E8%83%BD%E4%BC%98%E5%8C%96/02-%E5%88%86%E5%B8%83%E5%BC%8F%E7%9B%B8%E5%85%B3%E7%90%86%E8%AE%BA/02.%E4%B8%80%E8%87%B4%E6%80%A7%E5%93%88%E5%B8%8C%E7%AE%97%E6%B3%95%E5%8E%9F%E7%90%86%E4%B8%8E%E5%AE%9E%E8%B7%B5.md"}
+{"q": "一致性哈希与热点分片", "a": "虚拟节点用来解决数据倾斜问题，一个真实节点对应多个虚拟节点，把虚拟节点的哈希值映射到环上", "src": "https://zhuanlan.zhihu.com/p/439268771"}
+{"q": "一致性哈希与热点分片", "a": "热点分片指某些键过于集中落在同一分片，需要把热点键单独打散或加随机后缀来均衡负载", "src": "https://cloud.baidu.com/article/7914635"}
+{"q": "连接池与探活配额", "a": "连接池按平均响应时间估算需要多少连接，例如平均 RT 5ms 则单连接 QPS 上限约 200", "src": "https://help.aliyun.com/zh/polardb/polardb-for-xscale/configure-a-connection-pool-for-an-application-to-connect-to-a-polardb-x-instance"}
+{"q": "连接池与探活配额", "a": "连接池维护最小空闲连接数 minIdle，空闲时间超过阈值的连接会执行探活操作再决定是否回收", "src": "https://developer.jdcloud.com/article/3256"}
+{"q": "连接池与探活配额", "a": "HikariCP 用 maximumPoolSize 限制池内最大连接数，用 maxLifetime 控制连接最大生命周期", "src": "https://www.cnblogs.com/jingdongkeji/p/17682828.html"}
+{"q": "连接池与探活配额", "a": "连接池建议设成 FIFO 并配合 keepalive 与 tcpUserTimeout 参数，加快故障连接的探活与剔除", "src": "https://www.tencentcloud.com/zh/document/product/239/56006"}
+{"q": "缓存分层与热点分片", "a": "缓存穿透指查询一个一定不存在的数据，缓存不命中时不会被动写入，导致每次都打到存储层", "src": "https://developer.aliyun.com/article/878983"}
+{"q": "缓存分层与热点分片", "a": "缓存击穿指某个 key 过期的那一刻恰有大量并发请求打进来，瞬间把数据库压垮", "src": "https://juejin.cn/post/7392115478560735259"}
+{"q": "缓存分层与热点分片", "a": "缓存穿透可以用缓存空值并设短过期时间，或用布隆过滤器先做一次筛选来解决", "src": "https://cloud.tencent.com/developer/article/2018259"}
+{"q": "缓存分层与热点分片", "a": "热点 key 指访问量远超其他 key 的少数键，如果把这类键和其他键混在同一分片，会打偏整个分片的负载", "src": "https://cloud.tencent.com/developer/article/2018259"}
+{"q": "缓存分层与热点分片", "a": "缓存淘汰按过期时间或访问频率决定腾出哪些位置，扫描太频繁会抢走正常读请求的 CPU", "src": "https://developer.aliyun.com/article/878983"}
+{"q": "任务调度与优先级", "a": "调度按优先级选择就绪进程，分值越小或越大表示越高，可分非抢占式与抢占式两类", "src": "https://www.cnblogs.com/lxjshuju/p/19151122"}
+{"q": "任务调度与优先级", "a": "非抢占式调度等当前进程运行完再选优先级高的，抢占式则挂起当前进程立即切换", "src": "https://ignorantshr.github.io/person-blog/interview/%E6%93%8D%E4%BD%9C%E7%B3%BB%E7%BB%9F/%E8%B0%83%E5%BA%A6%E7%AE%97%E6%B3%95/%E8%BF%9B%E7%A8%8B%E8%B0%83%E5%BA%A6%E7%AE%97%E6%B3%95/"}
+{"q": "任务调度与优先级", "a": "多级反馈队列设多个就绪队列并赋予不同优先级，第一级最高逐级降低，调度时先从高优先级队列取", "src": "https://zhuanlan.zhihu.com/p/589753797"}
+{"q": "任务调度与优先级", "a": "优先级老化让等待太久的低优先级任务逐步提升优先级，避免它永远排不上", "src": "https://blog.csdn.net/qq_35642036/article/details/82809812"}
+{"q": "任务调度与优先级", "a": "抢占过于频繁会导致上下文切换开销上升，反而比不抢占更慢", "src": "https://zhuanlan.zhihu.com/p/589753797"}
+{"q": "分布式事务与快照隔离", "a": "MVCC 下每个对象保留多个版本，事务读取时按可见性规则判断哪个版本对它可见，从而拿到一致性视图", "src": "https://www.nebula-graph.com.cn/posts/transaction-isolation"}
+{"q": "分布式事务与快照隔离", "a": "快照读只读已提交的数据版本，不读其他事务未提交的数据，适用于需要事务隔离与数据一致性的场景", "src": "https://www.cnblogs.com/crazymakercircle/p/17684136.html"}
+{"q": "分布式事务与快照隔离", "a": "传统锁在处理读写冲突时会导致事务阻塞，MVCC 用多版本避免这种阻塞，存储方式有 Append-Only、Delta、Time-Travel 三类", "src": "https://time.geekbang.org/column/article/280925"}
+{"q": "分布式事务与快照隔离", "a": "分布式事务的核心实现涉及 ACID、隔离级别、两阶段提交 2PC 与 MVCC 等关键技术", "src": "https://developer.aliyun.com/article/1681333"}
+{"q": "消息队列与消费位点", "a": "消息在队列中的位置与顺序通过位点 Offset 标记管理，Kafka 利用 Offset 保证分区内的顺序性", "src": "https://rocketmq.apache.org/zh/docs/domainModel/04messagequeue/"}
+{"q": "消息队列与消费位点", "a": "Offset 机制成立的前提是消息必须按 Offset 顺序排队，从 0 开始严格递增，记录当前位点就能区分已消费与未消费", "src": "https://blog.csdn.net/zhangzeyuaaa/article/details/161059375"}
+{"q": "消息队列与消费位点", "a": "每个 Partition 的 Offset 都从 0 开始，生产者每次投递消息时按顺序追加", "src": "https://open8gu.com/message-queue/kafka/ae881irgqrzi0ggl/"}
+{"q": "消息队列与消费位点", "a": "局部顺序消息指同一个分区下消费者严格按照生产者投递到该分区的顺序消费", "src": "https://developer.aliyun.com/article/1436516"}

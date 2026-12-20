@@ -100,6 +100,18 @@ Cursor 这类软件调 AGH。所谓「兼容主流 AI 软件」当时并不成�
 （不消耗重试次数，也不改 `self.json_mode`）。提示词本来就要求「只输出 JSON」，
 解析走 `extract_json`，所以去掉这个字段不影响契约。这样中转站换模型不用重配。
 
+**补漏（并入本版）：知识库没进 wheel**
+
+`_kb_path` 原来只找仓库相对路径 `docs/kb-real.jsonl`，而那个文件**不在 wheel 里**——
+`pip install` 之后 `agh mcp` 会静默退化成「学不到任何东西」，且不报错。
+现在知识库随 `package-data` 发布到 `agh/data/kb-real.jsonl`，查找顺序改为
+环境变量 `AGH_KB` → 包内 `agh/data/` → 仓库 `docs/`。
+新增两条测试钉住：包内文件必须存在、且必须与 `docs/` 源文件逐字节一致。
+
+验证方式不只是跑测试：`python -m build` 出 wheel → 在全新 venv 里
+`pip install` → 实测 `agh providers`、`agh mcp` 的 initialize / tools/list /
+tools/call 全部正常，知识库落在 `site-packages/agh/data/`。
+
 ### [5.13.0] - 2026-12-04
 
 **主题：学习回路真正闭环——疑问驱动下一轮，同义表让知识真正流进来。**

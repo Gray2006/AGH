@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import io
 import json
+from pathlib import Path
 
 import pytest
 
@@ -137,3 +138,36 @@ def test_tools_declared_names_match_registry() -> None:
 def test_every_tool_rejects_empty_material(name: str) -> None:
     resp = _call("tools/call", {"name": name, "arguments": {"material": ""}})
     assert resp["result"]["isError"] is True
+
+
+def test_kb_is_findable_from_installed_layout() -> None:
+    """知识库必须能从包内位置找到。
+
+    原来只找 `docs/kb-real.jsonl`，而那是仓库相对路径——pip 装成 wheel 后
+    这个文件不在包里，`agh mcp` 会静默退化成「学不到任何东西」。
+    现在包内 `agh/data/kb-real.jsonl` 随 package-data 一起发布。
+    """
+    from agh.mcp_server import _kb_path
+
+    here = Path(__file__).resolve().parents[1]
+    packaged = here / "agh" / "data" / "kb-real.jsonl"
+    assert packaged.exists(), "包内知识库缺失，wheel 装完会找不到"
+
+    found = _kb_path()
+    assert found is not None
+    assert found.exists()
+    # 环境变量没设时应当优先命中包内那份
+    assert found == packaged or found == here / "docs" / "kb-real.jsonl"
+
+
+def test_packaged_kb_matches_docs_copy() -> None:
+    """包内副本必须与 docs/ 下的源文件一致，否则发布了旧知识库。"""
+    here = Path(__file__).resolve().parents[1]
+    packaged = here / "agh" / "data" / "kb-real.jsonl"
+    source = here / "docs" / "kb-real.jsonl"
+    if not (packaged.exists() and source.exists()):
+        pytest.skip("两份文件不齐")
+    assert packaged.read_bytes() == source.read_bytes(), (
+        "agh/data/kb-real.jsonl 与 docs/kb-real.jsonl 不一致。"
+        "改了知识库要同步复制一份到 agh/data/。"
+    )
