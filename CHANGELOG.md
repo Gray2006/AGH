@@ -84,6 +84,15 @@ Cursor 这类软件调 AGH。所谓「兼容主流 AI 软件」当时并不成�
 
 884 passed / 0 失败 / 4 跳过；ruff clean；mypy 96 文件 clean。
 
+**补漏（并入本版）：`agh evolve` / `agh daemon` 缺 `--base-url`**
+
+5.14.0 的 README 和 `agh providers` 输出都写着「任何 OpenAI 兼容端点都能用
+`--base-url` 指定」，但 CLI 里根本没有这个参数——只有 `scripts/` 里的
+几个脚本有。接中转站、Ollama、vLLM 时没法指定端点。
+现给 `evolve`、`daemon` 两个命令加上 `--base-url`，并透传到
+`make_client` / `AutonomousConfig`；`autonomous.py` 的变异器也改用
+`providers_multi` 并开 `json_mode=True`（与 `evolve` 一致）。
+
 ### [5.13.0] - 2026-12-04
 
 **主题：学习回路真正闭环——疑问驱动下一轮，同义表让知识真正流进来。**

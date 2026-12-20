@@ -170,6 +170,7 @@ def cmd_evolve(args: argparse.Namespace) -> int:
         client = make_client(
             args.provider,
             model=args.model,
+            base_url=args.base_url,
             api_key_env=args.api_key_env,
             json_mode=True,
         )
@@ -270,6 +271,7 @@ def cmd_daemon(args: argparse.Namespace) -> int:
             llm_mutator=args.llm_mutator,
             provider=args.provider,
             model=args.model,
+            base_url=args.base_url,
             api_key_env=args.api_key_env,
             daily_token_budget=args.daily_budget,
             seed_degrade=args.seed_drop,
@@ -474,6 +476,7 @@ def build_parser() -> argparse.ArgumentParser:
     evolve_cmd.add_argument("--llm-mutator", action="store_true", help="用模型提议变异")
     evolve_cmd.add_argument("--provider", default="deepseek")
     evolve_cmd.add_argument("--model", default=None)
+    evolve_cmd.add_argument("--base-url", default=None, help="自定义端点地址（中转站/Ollama/vLLM）")
     evolve_cmd.add_argument("--api-key-env", default=None)
     evolve_cmd.set_defaults(func=cmd_evolve)
 
@@ -489,6 +492,7 @@ def build_parser() -> argparse.ArgumentParser:
     daemon.add_argument("--llm-mutator", action="store_true")
     daemon.add_argument("--provider", default="deepseek")
     daemon.add_argument("--model", default=None)
+    daemon.add_argument("--base-url", default=None, help="自定义端点地址（中转站/Ollama/vLLM）")
     daemon.add_argument("--api-key-env", default=None)
     daemon.add_argument("--daily-budget", type=int, default=0, help="token 预算，0 不限")
     daemon.add_argument(

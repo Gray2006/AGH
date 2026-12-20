@@ -46,6 +46,7 @@ class AutonomousConfig:
     llm_mutator: bool = False
     provider: str = "deepseek"
     model: str | None = None
+    base_url: str | None = None
     api_key_env: str | None = None
     daily_token_budget: int = 0
     seed_degrade: float = 0.0
@@ -167,9 +168,15 @@ def run_autonomous(
         notes.append(f"L1 重放：{len(records)} 条变异记录")
     elif settings.llm_mutator:
         from .evolution_llm import LlmStrategyMutator
-        from .providers import make_client
+        from .providers_multi import make_client
 
-        client = make_client(settings.provider, model=settings.model, api_key_env=settings.api_key_env)
+        client = make_client(
+            settings.provider,
+            model=settings.model,
+            base_url=settings.base_url,
+            api_key_env=settings.api_key_env,
+            json_mode=True,
+        )
         def record_mutation(payload: dict[str, Any]) -> None:
             if log is not None:
                 log.append("llm.mutation", payload)
