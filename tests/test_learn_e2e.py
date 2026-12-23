@@ -190,29 +190,58 @@ def test_cases_that_iterate_are_exactly_the_ones_with_gaps() -> None:
     )
 
 
-def test_v3_gaps_are_mostly_template_noise() -> None:
-    """**钉住 v3 的真实表现**：报出的缺口大量是模板套话，不是机制缺口。
+def test_skip_marker_no_longer_produces_gaps() -> None:
+    """**钉住 v5.14.1 的修正**：`跳过` 不再算缺口线索。
 
-    实测 28 题报出缺口，能迭代的只有 11 题。漏掉的 17 题里，
-    `出账之前`/`校验之前`/`归档之前`/`派单之前`/`入库之前`/`放量之前`/
-    `升级之前` 这 7 个共用「X 之前」句式模板。
+    含「跳过」的句子 100% 是 `X 之前必须先做 Y，A、B、C 都是跳过 Y 的代价`。
+    这类句子说的是**跳过会有什么代价**——机制讲完整了，不是缺口。
+    把它当缺口线索，等于把「说清了后果」误读成「没做」。
 
-    这条测试防止以后又把 v9 的表现当成通用能力。
-    如果哪天 v3 上的套话被正确排除了，这条会失败，届时更新文档。
+    实测移除后：v3 报缺口 28 → 19 题，v9 的 5 个真缺口题一个不损。
+    详见 `runs/ablate_gap_markers.py` 与 `docs/gap-detection-is-wrong.md`。
+    """
+    from agh.cases_v3 import CASES_V3
+    from agh.hive import run_hive_chain
+    from agh.hive_gap import filter_gaps, split_sentences
+    from agh.hive_rule import _GAP_MARKERS
+
+    assert "跳过" not in _GAP_MARKERS, "「跳过」被加回缺口标记了，它会重新引入误伤"
+
+    for c in CASES_V3:
+        final = run_hive_chain(c.material, [W], cfg=CFG).final
+        gaps = filter_gaps(tuple(final.open_gaps), c.material) if final.open_gaps else ()
+        for g in gaps:
+            src = next((s for s in split_sentences(c.material) if g in s), "")
+            assert "都是跳过" not in src, (
+                f"{c.case_id} 又拿「跳过…的代价」这句报缺口了：{g!r} <- {src!r}"
+            )
+
+
+def test_v3_gap_count_is_known() -> None:
+    """**钉住 v3 的缺口数量**：19 题有缺口，共 56 条。
+
+    改这条之前先读 `docs/v3-is-not-real-prose.md`：
+    v3 是**自造规整题**（不是「真实散文」），它的 30 题共用同一套
+    `链路依次是 A、B、C` / `三者串行推进` / `X 之前必须先 Y` 模板。
+    所以这 19 题说明的是「在 v3 的造题模板上还剩多少误报」，
+    **不能**当成在自然语言上的准确率。
+
+    数量变了说明判据变了，请先确认是哪一侧的问题再改。
     """
     from agh.cases_v3 import CASES_V3
     from agh.hive import run_hive_chain
     from agh.hive_gap import filter_gaps
 
-    template_suffix = "之前"
-    template_hits = 0
+    with_gap = 0
+    total = 0
     for c in CASES_V3:
         final = run_hive_chain(c.material, [W], cfg=CFG).final
         gaps = filter_gaps(tuple(final.open_gaps), c.material) if final.open_gaps else ()
-        if gaps and gaps[0].endswith(template_suffix):
-            template_hits += 1
+        if gaps:
+            with_gap += 1
+            total += len(gaps)
 
-    assert template_hits >= 5, (
-        f"v3 上以「之前」结尾的套话缺口只有 {template_hits} 个，"
-        "少于预期——若缺口检测真的改进了，请更新本测试与文档"
+    assert (with_gap, total) == (19, 56), (
+        f"v3 缺口变成 {with_gap} 题 / {total} 条（原为 19 / 56）。"
+        "若判据确有改进，请连同 docs/v3-is-not-real-prose.md 一起更新"
     )
