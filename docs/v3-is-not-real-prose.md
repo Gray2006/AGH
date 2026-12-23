@@ -32,7 +32,7 @@ agh/cases_v3.py        30 题真实散文（泛化检验用）
 
 ## 二、量化证据
 
-`runs/check_v3_templates.py` 统计**在一道以上题里逐字复现的短语**。
+`scripts/gapstudy_check_v3_templates.py` 统计**在一道以上题里逐字复现的短语**。
 真实语料的不同篇目不会共用成套功能短语；造题模板会。
 
 ### 5 字短语的跨题复现（v3，30 题）
@@ -62,7 +62,7 @@ v3 共 152 句，只有 **14 种**标点骨架，其中出现 ≥3 次的骨架�
 ^(.{2,8}?)之前必须先(.{2,8}?)，(.{2,30}?)都是跳过(.{2,8}?)的代价$
 ```
 
-`runs/classify_gap_markers.py` 的实测输出：
+`scripts/gapstudy_classify_gap_markers.py` 的实测输出：
 
 ```
 含跳过的句子: 21
@@ -111,7 +111,7 @@ v9 上报得少，是因为 v9 故意不写连接词。
 `_GAP_MARKERS` 里的「跳过」**只在描述代价**：`都是跳过 Y 的代价`。
 这种句子机制讲完整了，不是缺口。
 
-逐标记词消融（`runs/ablate_gap_markers.py`，v3 + v9 双验证）：
+逐标记词消融（`scripts/gapstudy_ablate_gap_markers.py`，v3 + v9 双验证）：
 
 | 配置 | v3 有缺口题数 | v3 缺口条数 | v9 有缺口题 |
 |---|---|---|---|
@@ -150,7 +150,7 @@ v9 上报得少，是因为 v9 故意不写连接词。
   因为 v3 是「堆在一句里说四遍」，v9 是「分散在四句里各说一次」，
   现有密度判据只对后者有效。
 
-可复现：`runs/categorize_remaining_gaps.py`。
+可复现：`scripts/gapstudy_categorize_remaining_gaps.py`。
 
 ## 六、下一步该做什么（替换掉旧的三条）
 

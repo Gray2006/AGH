@@ -198,7 +198,7 @@ def test_skip_marker_no_longer_produces_gaps() -> None:
     把它当缺口线索，等于把「说清了后果」误读成「没做」。
 
     实测移除后：v3 报缺口 28 → 19 题，v9 的 5 个真缺口题一个不损。
-    详见 `runs/ablate_gap_markers.py` 与 `docs/gap-detection-is-wrong.md`。
+    详见 `scripts/gapstudy_ablate_gap_markers.py` 与 `docs/gap-detection-is-wrong.md`。
     """
     from agh.cases_v3 import CASES_V3
     from agh.hive import run_hive_chain
