@@ -179,6 +179,7 @@ agh/hive_mech.py       机制密度：mechanism_gap、is_gappy（信号真、产
 agh/hive_rule.py       MechanicalWorker、_gaps(sents, items, exclude=)
 agh/cases_v9.py        12 题自造散文：_SPECS = (cid, scene, bg_theme, bg_sents, key_items, mech, tail)
 agh/cases_v3.py        30 题**自造规整题**（不是真实散文；详见 v3-is-not-real-prose.md）
+agh/data/cases_real.jsonl 17 篇**真实网页正文**（2026-12-23 抓；缺口检测精度≈0）
 agh/corpora.py         7 个题库的元信息
 docs/kb-real.jsonl     46 条真实知识，带来源 URL
 
