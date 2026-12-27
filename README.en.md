@@ -48,6 +48,15 @@ replays it, exports failure samples, and then shows how to wire in your own code
 
 Output lands in `./agh-quickstart/`: `run.jsonl` (the audit log) and `failures.json`.
 
+## Toward 6.0.0: two autonomous decision routes
+
+Development work adds one-agent multi-perspective decisions and a mother hive that
+autonomously plans separate child assignments, verifies evidence, aggregates results and decides.
+Human veto, override and takeover remain optional; no default manual aggregation.
+See [architecture and validation](docs/decision6.md). The new `agh.decision` API and
+`agh decision-demo --route mother` (zero-token fixture) demonstrate the mechanism,
+not a verified 6.0.0 release. Real-model holdout evaluation is still underway.
+
 ## Hive chain: three readings compared
 
 ```bash

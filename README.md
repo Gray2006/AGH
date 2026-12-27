@@ -51,6 +51,13 @@ agh quickstart
 
 产物在 `./agh-quickstart/`：`run.jsonl`（审计日志）和 `failures.json`（失败样本）。
 
+## 6.0.0 研发：双路线自主决策
+
+新开发候选包含同一智能体多视角决断，以及母巢自主拆解、核验、汇总和直接决策。
+人工干预、否决及接管仍可选；默认无需人工汇总。具备独立来源核验、证据持久化和回滚。
+上层接入 `agh.decision`，零 Token 机制演示 `agh decision-demo --route mother`。
+[架构及验收说明](docs/decision6.md)。真实模型留出对照仍在进行，不宣称达到 6.0.0。
+
 ## 蜂巢链路：几种读法对照
 
 ```bash
