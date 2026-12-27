@@ -250,7 +250,8 @@ def test_file_evidence_source_preserves_given_reference(tmp_path: Path) -> None:
     path = tmp_path / "kb.jsonl"
     path.write_text(
         json.dumps({"q": "缓存写满机制", "a": "缓存写满机制：" + NEW, "src": "fixture:records"}, ensure_ascii=False)
-        + "\n"
+        + "\n",
+        encoding="utf-8",
     )
     rich_src = FileEvidenceSource(path)
     candidate = rich_src.query_evidence("缓存写满机制", limit=1)[0]
