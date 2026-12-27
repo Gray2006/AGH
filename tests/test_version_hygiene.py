@@ -50,20 +50,9 @@ def test_changelog_entry_count_is_small() -> None:
 
 
 def test_version_gap_with_pypi_does_not_widen() -> None:
-    """仓库版本与 PyPI 的差距不许再扩大。
-
-    **现存差距是 v5 vs PyPI 3.8.0，差两个大版本。这是真实的技术债，
-    不是靠放宽阈值能解决的。** 4.x 和 5.x 全都没发布过。
-
-    这条测试的作用是「冻结现有差距」：允许它存在，
-    但以后升 6.0 时必须先把 5.x 发出去，否则会红。
-
-    真正的修法是发布（`workflow_dispatch` 手动触发 release.yml），
-    或者把未发布的部分标成开发版。这条测试不会替你做决定，
-    只是不让它悄悄变严重。
-    """
-    PYPI_LATEST_MAJOR = 3  # 2026-12-03 实测 PyPI 最新 3.8.0
-    ALLOWED_GAP = 2  # 冻结在当前差距：v5 vs v3
+    """Freeze the verified published major, without a network dependency in tests."""
+    PYPI_LATEST_MAJOR = 5  # 2026-12-27 verified https://pypi.org/project/agh-gestalt/5.14.0/
+    ALLOWED_GAP = 0  # 5.x has shipped; do not recreate the historical two-major gap.
     major = int(agh.__version__.split(".")[0])
     gap = major - PYPI_LATEST_MAJOR
     assert gap <= ALLOWED_GAP, (

@@ -6,16 +6,17 @@
 按「冲突」与「未闭合」合并，没闭合的部分写回下一轮。治理层（签名、账本、哈希链、逐位重放）
 是这条链路的证据底座：跑完能证明每一格看见了什么、母体拿什么合、结论为什么这么下。
 
-> 状态：v5.14.0。链路与规则格子（零 token）已实现并测通；**真模型上的收益还没测**。
+> 状态：v5.15.0（开发候选）。链路与规则格子（零 token）已实现并测通；**真模型上的收益还没测**。
 > 数字与方法见 [docs/gestalt-hive.md](docs/gestalt-hive.md)，证据与负面结果见
 > [docs/what-it-proves.md](docs/what-it-proves.md)。
 
-> **版本号说明**：PyPI 上最新发布的是 **3.8.0**。4.x 和 5.x 都还没发布——
-> 仓库版本号领先实际交付两个大版本。CHANGELOG 已从 159 条合并为 6 条阶段记录，
-> 规则改为「只在有实质突破时升版本」。这个差距由
-> `tests/test_version_hygiene.py` 冻结（允许存在，不许扩大）。
+> **版本号说明**：截至 2026-12-27，[PyPI 正式版为 5.14.0](https://pypi.org/project/agh-gestalt/5.14.0/)。
+> v5.15.0 是源代码开发候选（未发布），只有「新机制」或「新题库」才升版本。
+> 安装正式版不会获得候选分支的新功能。
 
-> 核心可靠性优化：预算幂等、审计日志流式校验、MCP 容错与知识库分词缓存。详见[修复与实测报告](docs/reliability-optimization.md)。
+> 核心迭代：可独立验签的索引证据收据、增量 Merkle 树、跨协议 Token 用量审计、
+> 自主模型变异的预算停止策略。详见[迭代报告与示例](docs/portable-receipts.md)；
+> 上轮[可靠性优化](docs/reliability-optimization.md)覆盖预算、MCP、审计与知识库。
 
 ```
 材料（全量，不分片）
@@ -41,7 +42,7 @@ reframe ── 冲突与缺口写回下一轮图形指派，并补一格专盯�
 
 ```bash
 pip install agh-gestalt          # 安装 PyPI 已发布版本
-pip install git+https://github.com/Gray2006/AGH   # 要最新版用这个
+pip install git+https://github.com/Gray2006/AGH   # 安装 main 源代码
 agh quickstart
 ```
 
@@ -693,8 +694,7 @@ python -m pytest
 
 ### 从 PyPI 3.8.0 升到 5.14.0
 
-PyPI 上此前最新是 **3.8.0**，4.x 和 5.x 一直没发布过。5.14.0 是这之后的第一次发布，
-版本号跨了两个大版本，但**实际是纯增量，没有破坏性变更**：
+PyPI 已于 2026-12-20 发布 **5.14.0**，下表记录从历史 3.8.0 迁移时的模块与命令对照：
 
 | 检查项 | 结果 |
 |---|---|

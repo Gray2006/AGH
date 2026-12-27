@@ -494,7 +494,9 @@ def build_parser() -> argparse.ArgumentParser:
     daemon.add_argument("--model", default=None)
     daemon.add_argument("--base-url", default=None, help="自定义端点地址（中转站/Ollama/vLLM）")
     daemon.add_argument("--api-key-env", default=None)
-    daemon.add_argument("--daily-budget", type=int, default=0, help="token 预算，0 不限")
+    daemon.add_argument(
+        "--daily-budget", type=int, default=0, help="本次运行的 token 软预算，0 不限；缺失用量时停止模型调用"
+    )
     daemon.add_argument(
         "--seed-drop",
         type=float,

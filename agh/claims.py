@@ -14,6 +14,7 @@ import hashlib
 import time
 from collections.abc import Callable
 from dataclasses import dataclass
+from threading import RLock
 from typing import Any
 
 from .crypto import Key, canonical_bytes, sha256_hex, sign_with, verify_with
@@ -54,15 +55,37 @@ def inclusion_proof(leaves: list[str], index: int) -> list[dict[str, str]]:
     return proof
 
 
-def verify_inclusion(leaf: str, proof: list[dict[str, str]], root: str) -> bool:
-    current = _leaf_hash(leaf)
+def _digest(value: Any) -> bool:
+    return isinstance(value, str) and len(value) == 64 and all(c in "0123456789abcdef" for c in value)
+
+
+def verify_inclusion(
+    leaf: str, proof: list[dict[str, str]], root: str, *, index: int | None = None, size: int | None = None
+) -> bool:
+    """Verify membership; pass both index and size to verify the exact position and tree shape."""
+    if not isinstance(leaf, str) or not isinstance(proof, list) or not _digest(root):
+        return False
+    if (index is None) != (size is None):
+        return False
+    if size is not None and (type(index) is not int or type(size) is not int or not 0 <= index < size):
+        return False
+    try:
+        current = _leaf_hash(leaf)
+    except UnicodeError:
+        return False
     for step in proof:
-        current = (
-            _node_hash(step["hash"], current)
-            if step["side"] == "left"
-            else _node_hash(current, step["hash"])
-        )
-    return current == root
+        if not isinstance(step, dict) or step.get("side") not in ("left", "right") or not _digest(step.get("hash")):
+            return False
+        side, sibling = step["side"], step["hash"]
+        if size is not None:
+            if size <= 1 or side != ("left" if index % 2 else "right"):
+                return False
+            if index == size - 1 and size % 2 and sibling != current:
+                return False
+            index //= 2
+            size = (size + 1) // 2
+        current = _node_hash(sibling, current) if side == "left" else _node_hash(current, sibling)
+    return current == root and (size is None or size == 1)
 
 
 @dataclass(frozen=True)
@@ -90,9 +113,41 @@ class Statement:
 
 
 def _statement_message(s: Statement) -> str:
-    return "|".join(
-        [s.statement_id, s.issuer, s.subject, s.claim, s.payload_sha256, str(s.issued_at_ms), s.kid]
+    return "|".join([s.statement_id, s.issuer, s.subject, s.claim, s.payload_sha256, str(s.issued_at_ms), s.kid])
+
+
+def _statement_fields(s: Statement) -> list[str]:
+    return [s.statement_id, s.issuer, s.subject, s.claim, s.kid]
+
+
+def _utf8(value: Any) -> bool:
+    if not isinstance(value, str):
+        return False
+    try:
+        value.encode("utf-8")
+    except UnicodeError:
+        return False
+    return True
+
+
+def _valid_statement(s: Statement) -> bool:
+    return (
+        isinstance(s, Statement)
+        and all(_utf8(v) for v in _statement_fields(s))
+        and type(s.issued_at_ms) is int
+        and s.issued_at_ms >= 0
+        and _digest(s.payload_sha256)
+        and isinstance(s.sig, str)
     )
+
+
+def _statement_v2(s: Statement) -> str:
+    fields = {k: v for k, v in s.as_dict().items() if k != "sig"}
+    return canonical_bytes({"domain": "agh-statement-v2", **fields}).decode()
+
+
+def _valid_key_at(key: Key, kid: str, issued_at: int) -> bool:
+    return key.kid == kid and not key.revoked and (key.not_after_ms is None or issued_at <= key.not_after_ms)
 
 
 def sign_statement(
@@ -115,11 +170,89 @@ def sign_statement(
         kid=key.kid,
         sig="",
     )
-    return Statement(**{**base.as_dict(), "sig": sign_with(key, _statement_message(base))})
+    if not _valid_statement(base) or not _valid_key_at(key, base.kid, base.issued_at_ms):
+        raise ValueError("invalid statement or signing key")
+    # Preserve existing unambiguous signatures. Free-form fields with separators
+    # require an explicitly versioned, canonical encoding.
+    sig = (
+        "v2:" + sign_with(key, _statement_v2(base))
+        if any("|" in field for field in _statement_fields(base))
+        else sign_with(key, _statement_message(base))
+    )
+    return Statement(**{**base.as_dict(), "sig": sig})
+
+
+def _verify_signature(key: Key, message: str, sig: str) -> bool:
+    length = 128 if key.kind == "ed25519" else 64
+    return len(sig) == length and all(c in "0123456789abcdef" for c in sig) and verify_with(key, message, sig)
 
 
 def verify_statement(key: Key, statement: Statement) -> bool:
-    return verify_with(key, _statement_message(statement), statement.sig)
+    if not _valid_statement(statement) or not _valid_key_at(key, statement.kid, statement.issued_at_ms):
+        return False
+    if statement.sig.startswith("v2:"):
+        return _verify_signature(key, _statement_v2(statement), statement.sig[3:])
+    if any("|" in field for field in _statement_fields(statement)):
+        return False  # ambiguous legacy tuple cannot be authenticated
+    return _verify_signature(key, _statement_message(statement), statement.sig)
+
+
+def _head_message(head: dict[str, Any]) -> str:
+    if head.get("scheme") == "agh-head-v2":
+        return canonical_bytes(
+            {
+                "scheme": head["scheme"],
+                "root": head["root"],
+                "size": head["size"],
+                "issued_at_ms": head["issued_at_ms"],
+                "kid": head["kid"],
+            }
+        ).decode()
+    return f"{head['root']}|{head['size']}|{head['issued_at_ms']}"
+
+
+def _verify_head(key: Key, head: dict[str, Any]) -> bool:
+    if (
+        not isinstance(head, dict)
+        or not _digest(head.get("root"))
+        or type(head.get("size")) is not int
+        or head["size"] < 0
+        or type(head.get("issued_at_ms")) is not int
+        or head["issued_at_ms"] < 0
+        or not _utf8(head.get("kid"))
+        or not isinstance(head.get("sig"), str)
+        or head.get("scheme") not in (None, "agh-head-v2")
+        or not _valid_key_at(key, head["kid"], head["issued_at_ms"])
+    ):
+        return False
+    return _verify_signature(key, _head_message(head), head["sig"])
+
+
+def verify_receipt(
+    statement: Statement, payload: Any, receipt: dict[str, Any], *, issuer_key: Key, log_key: Key
+) -> bool:
+    """Offline verification of payload, issuer signature, signed tree size and indexed membership.
+
+    Keys must be obtained independently of the receipt. This attests inclusion, not claim truth
+    or freshness/consistency with a later tree head.
+    """
+    if not isinstance(receipt, dict) or not verify_statement(issuer_key, statement):
+        return False
+    head = receipt.get("head")
+    if not _verify_head(log_key, head) or head.get("scheme") != "agh-head-v2":
+        return False
+    try:
+        if sha256_hex(payload) != statement.payload_sha256:
+            return False
+    except (TypeError, ValueError):
+        return False
+    return verify_inclusion(
+        canonical_bytes(statement.as_dict()).decode(),
+        receipt.get("proof"),
+        head["root"],
+        index=receipt.get("index"),
+        size=head["size"],
+    )
 
 
 class TransparencyLog:
@@ -128,36 +261,84 @@ class TransparencyLog:
     def __init__(self, key: Key, clock: Callable[[], int] | None = None) -> None:
         self.key = key
         self._clock = clock or (lambda: int(time.time() * 1000))
-        self._leaves: list[str] = []
+        # Levels contain actual nodes only, not duplicated padding nodes.
+        self._levels: list[list[str]] = [[]]
+        self._lock = RLock()
 
     @property
     def size(self) -> int:
-        return len(self._leaves)
+        with self._lock:
+            return len(self._levels[0])
 
     def append(self, statement: Statement) -> int:
-        self._leaves.append(canonical_bytes(statement.as_dict()).decode("utf-8"))
-        return len(self._leaves) - 1
+        leaf = _leaf_hash(canonical_bytes(statement.as_dict()).decode("utf-8"))
+        with self._lock:
+            index = len(self._levels[0])
+            self._levels[0].append(leaf)
+            level, idx = 0, index
+            while len(self._levels[level]) > 1:
+                nodes = self._levels[level]
+                left = idx - idx % 2
+                parent = _node_hash(nodes[left], nodes[min(left + 1, len(nodes) - 1)])
+                idx //= 2
+                level += 1
+                if level == len(self._levels):
+                    self._levels.append([])
+                parents = self._levels[level]
+                if idx == len(parents):
+                    parents.append(parent)
+                else:
+                    parents[idx] = parent
+            return index
 
     def root(self) -> str:
-        return merkle_root(self._leaves)
+        with self._lock:
+            return self._levels[-1][0] if self._levels[0] else merkle_root([])
 
     def prove(self, index: int) -> list[dict[str, str]]:
-        return inclusion_proof(self._leaves, index)
+        with self._lock:
+            if type(index) is not int or not 0 <= index < self.size:
+                raise IndexError("index 越界")
+            proof = []
+            for nodes in self._levels[:-1]:
+                sibling = index ^ 1
+                proof.append(
+                    {"side": "left" if sibling < index else "right", "hash": nodes[min(sibling, len(nodes) - 1)]}
+                )
+                index //= 2
+            return proof
 
     def verify_entry(self, statement: Statement, index: int) -> bool:
         leaf = canonical_bytes(statement.as_dict()).decode("utf-8")
-        return verify_inclusion(leaf, self.prove(index), self.root())
+        with self._lock:
+            return verify_inclusion(leaf, self.prove(index), self.root(), index=index, size=self.size)
 
-    def signed_head(self) -> dict[str, Any]:
-        head = {"root": self.root(), "size": self.size, "issued_at_ms": self._clock()}
-        message = f"{head['root']}|{head['size']}|{head['issued_at_ms']}"
-        head["kid"] = self.key.kid
-        head["sig"] = sign_with(self.key, message)
+    def _signed_head(self, *, versioned: bool) -> dict[str, Any]:
+        head = {"root": self.root(), "size": self.size, "issued_at_ms": self._clock(), "kid": self.key.kid}
+        if (
+            type(head["issued_at_ms"]) is not int
+            or head["issued_at_ms"] < 0
+            or not _utf8(self.key.kid)
+            or not _valid_key_at(self.key, self.key.kid, head["issued_at_ms"])
+        ):
+            raise ValueError("invalid signing key or clock")
+        if versioned:
+            head["scheme"] = "agh-head-v2"
+        head["sig"] = sign_with(self.key, _head_message(head))
         return head
 
+    def signed_head(self) -> dict[str, Any]:
+        """Legacy head format retained; use receipt() for a key-bound signed head."""
+        with self._lock:
+            return self._signed_head(versioned=False)
+
     def verify_head(self, head: dict[str, Any]) -> bool:
-        message = f"{head['root']}|{head['size']}|{head['issued_at_ms']}"
-        return verify_with(self.key, message, str(head.get("sig", "")))
+        return _verify_head(self.key, head)
+
+    def receipt(self, index: int) -> dict[str, Any]:
+        """Generate a portable proof and signed head from one append-consistent snapshot."""
+        with self._lock:
+            return {"index": index, "proof": self.prove(index), "head": self._signed_head(versioned=True)}
 
 
 __all__ = [
@@ -167,5 +348,6 @@ __all__ = [
     "merkle_root",
     "sign_statement",
     "verify_inclusion",
+    "verify_receipt",
     "verify_statement",
 ]

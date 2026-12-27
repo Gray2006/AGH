@@ -4,9 +4,13 @@
 
 **Agent Gestalt Hierarchy** — a gestalt hive thought chain. One act of whole-understanding is split into several constrained-perspective readings, merged by *conflict* and *non-closure* rather than by union, and the unclosed parts are written back into the next round. The governance layer (signatures, ledger, hash chain, bit-exact replay) is the evidence base underneath: after a run you can show what each cell saw, what the mother merged, and why the conclusion was drawn.
 
-> Status: v5.14.0. The chain and the rule-based cells (zero tokens) are implemented and tested; **the gain on real models has not been measured yet**. Numbers and method: [docs/gestalt-hive.md](docs/gestalt-hive.md). Evidence and negative results: [docs/what-it-proves.md](docs/what-it-proves.md).
+> Status: v5.15.0 (development candidate). The chain and the rule-based cells (zero tokens) are implemented and tested; **the gain on real models has not been measured yet**. Numbers and method: [docs/gestalt-hive.md](docs/gestalt-hive.md). Evidence and negative results: [docs/what-it-proves.md](docs/what-it-proves.md).
 
-> **On version numbers**: the newest release on PyPI is **3.8.0**. Neither 4.x nor 5.x has been published — the repo version is two majors ahead of what is actually shipped. CHANGELOG has been collapsed from 159 entries to 6 phase records, and the rule is now "bump only on a substantive breakthrough". `tests/test_version_hygiene.py` freezes the current gap so it can exist but cannot widen.
+> **Versioning**: as of 2026-12-27, the latest [PyPI release is 5.14.0](https://pypi.org/project/agh-gestalt/5.14.0/).
+> v5.15.0 is an unpublished source candidate; only new mechanisms or corpora bump the version.
+> Installing the published wheel does not install the candidate changes.
+
+> New: portable indexed signed receipts, incremental Merkle trees, per-attempt usage accounting across model protocols, and a fail-closed autonomous budget policy. See the [iteration report and example](docs/portable-receipts.md).
 
 > Core reliability: budget idempotency, streaming audit verification, defensive MCP handling and bounded retrieval tokenization cache. See the [optimization report (Chinese)](docs/reliability-optimization.md).
 
@@ -508,9 +512,7 @@ Run lint and the full suite before committing. After changing frozen config, reb
 
 ### Upgrading from PyPI 3.8.0 to 5.14.0
 
-The last published release on PyPI was **3.8.0**; 4.x and 5.x were never shipped.
-5.14.0 is the first release since then. The version number jumps two majors, but the
-change is **purely additive with no breaking changes**:
+PyPI published **5.14.0** on 2026-12-20. The table below records the historical migration from 3.8.0:
 
 | Check | Result |
 |---|---|
