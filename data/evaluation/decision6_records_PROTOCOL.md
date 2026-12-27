@@ -189,3 +189,18 @@ gold isolation, misattribution, missing/conflicting measurements, typed
 unknowns, true record-derived scoring and locally rerun probes from each
 domain. Synthetic perfect-record metrics tested there are harness checks,
 not model results.
+
+## 事先登记的守卫反事实复算（2026-12-27）
+
+第二批真实模型记录尚未启动时，登记额外的离线诊断，不改变原五臂和主要验收标准。
+使用 `scripts/replay_decision6_guarded_records.py` 在两个完整32题原始模型轨迹达到完结后执行：
+- 只接受原 d21c350 固定实现 SHA、完整 case IDs、冻结来源集 SHA、固定 model identity、
+  2400预算/192输出上限、slots 格式、温度和 seed 规则；每项原模型请求核对 prompt SHA、cap、seed，
+  重放预检/提供方错误与原始响应，并核对记录和原路线完整报告一致，任何差异拒绝整轮复算而非排除失败样本。
+- 原轨迹未提供 schema digest；当前 decoder 根据相同公开选项/条件/来源与模式重建 schema。
+- 使用实际执行记录的严格 verifier 完整扫描声明来源，以同一原始模型输出对 A/B 各32题产生守卫后的结果。
+  报告原/新正确数、误闭合、精确缺失/冲突、额外 host probe、原模型完整可计量的 Token 与未知使用量。
+  原始失败和未知使用量仍保留，不把失败改为通过。物理新模型调用为0；不声称真实模型新推理速度。
+- 此诊断是**同一批原模型输出的反事实后处理，不是新模型实测或第三组留出**。它证明的范围仅为
+  已有实际结构化测量的明确谓词与完整检验，不证明通用自然语言事实验证，不能单独完成6.0重大门禁。
+  完整原五臂仍按原协议独立报告，包括原模型失败与缺口识别。
