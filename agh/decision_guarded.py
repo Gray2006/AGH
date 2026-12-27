@@ -10,12 +10,13 @@ a citation-only or positive-only verifier does not meet this contract.
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
+from typing import Any, Literal
 
 from .decision import DecisionProblem, RelationVerifier, run_mother_model_decision, run_single_model_decision
 from .decision_coverage import CoverageEvidence, CoverageReview, audit_source_coverage
 from .decision_model import DecisionModel
-from .decision_mother import MotherConfig, MotherControl, MotherPlanner, MotherReport
+from .decision_mother import MotherConfig, MotherControl, MotherPlanner, MotherReport, verify_mother_report
 from .decision_single import (
     DEFAULT_PERSPECTIVES,
     DecisionControl,
@@ -24,7 +25,7 @@ from .decision_single import (
     SingleDecisionConfig,
     SingleDecisionReport,
 )
-from .eventlog import EventLog
+from .eventlog import EventLog, LogTampered, state_digest
 
 
 @dataclass(frozen=True)
@@ -33,10 +34,87 @@ class GuardedDecisionReport:
 
     raw: SingleDecisionReport | MotherReport
     coverage: CoverageReview | None
-    status: str
+    status: Literal["decided", "abstained", "intervened"]
     option_id: str | None
     reason: str
     final_intervention: HumanIntervention | None = None
+
+    def as_dict(self) -> dict[str, Any]:
+        """Full report for explicit export; may contain private source quotes."""
+        return {
+            "schema": "agh.guarded-decision/1",
+            "raw": self.raw.as_dict(),
+            "coverage": None if self.coverage is None else asdict(self.coverage),
+            "status": self.status,
+            "option_id": self.option_id,
+            "reason": self.reason,
+            "final_intervention": None if self.final_intervention is None else asdict(self.final_intervention),
+        }
+
+
+def _receipt(problem: DecisionProblem, report: GuardedDecisionReport) -> dict[str, Any]:
+    # The log stores hashes, status and counts, never option/source text,
+    # quotes, raw model output or the human intervention's reason.
+    return {
+        "schema": "agh.guarded-decision-receipt/1",
+        "problem_digest": state_digest(asdict(problem)),
+        "report_digest": state_digest(report.as_dict()),
+        "route": "mother" if isinstance(report.raw, MotherReport) else "single",
+        "status": report.status,
+        "coverage_complete": report.coverage is not None and report.coverage.complete,
+        "coverage_probes": 0 if report.coverage is None else report.coverage.attempted_probes,
+    }
+
+
+def _record_final(
+    problem: DecisionProblem, report: GuardedDecisionReport, log: EventLog | None,
+) -> GuardedDecisionReport:
+    if log is not None:
+        log.append("decision.guarded.closed", _receipt(problem, report))
+    return report
+
+
+def verify_guarded_log(log: EventLog, problem: DecisionProblem, report: GuardedDecisionReport) -> bool:
+    """Verify final receipt and log integrity, not the truth of source assertions.
+
+    A raw route receipt alone never certifies guarded closure. As with other
+    hash chains, use an externally retained head/size to detect truncation or
+    wholesale rewriting. The hashes are not anonymous or signatures.
+    """
+    try:
+        log.verify()
+        receipt = _receipt(problem, report)
+        return any(entry.type == "decision.guarded.closed" and entry.payload == receipt for entry in log.entries)
+    except (LogTampered, OSError, ValueError, TypeError, AttributeError):
+        return False
+
+
+def recheck_guarded_choice(
+    problem: DecisionProblem, report: GuardedDecisionReport, coverage_verifier: RelationVerifier, *,
+    max_probes: int = 256,
+) -> bool:
+    """Independently recheck *current* source coverage for an autonomous choice.
+
+    No model dispatch occurs. This does not certify the raw inference or
+    reported provider cost; use the final receipt and provider records for
+    those. A stopped/manual/abstained result is never a confirmed choice.
+    Probe limits are supplied by the reviewing host, not by stored reports.
+    """
+    if not callable(coverage_verifier) or type(max_probes) is not int or max_probes < 0:
+        raise ValueError("invalid recheck verifier or budget")
+    if report.status != "decided" or report.option_id is None or report.final_intervention is not None:
+        return False
+    raw = report.raw
+    if isinstance(raw, SingleDecisionReport):
+        if (raw.status != "decided" or raw.option_id != report.option_id
+                or not raw.budget_valid or raw.unknown_usage or raw.intervention is not None):
+            return False
+    elif (raw.decision.status != "decided" or raw.decision.option != report.option_id
+          or not verify_mother_report(problem.mother_task(), raw)):
+        return False
+    current = audit_source_coverage(problem, coverage_verifier, max_probes=max_probes)
+    return (current == report.coverage and current.confirms(report.option_id)
+            and _accepted(raw).issubset(set(current.evidence)))
 
 
 def _validate(verifier: RelationVerifier, coverage_verifier: RelationVerifier, max_probes: int) -> None:
@@ -121,12 +199,13 @@ def run_guarded_single_decision(
     Source scanning is separately metered in coverage.attempted_probes and
     never adds an implicit model dispatch. External verifier cost is the
     host's responsibility. The raw event log remains the route audit, not a
-    certificate of guarded final closure.
+    certificate of guarded final closure. A distinct final receipt is
+    appended when a log is supplied.
     """
     _validate(verifier, coverage_verifier, max_probes)
     raw = run_single_model_decision(problem, model, verifier, config=config,
                                     perspectives=perspectives, control=control, log=log, seed=seed)
-    return _finish(problem, raw, coverage_verifier, max_probes, control)
+    return _record_final(problem, _finish(problem, raw, coverage_verifier, max_probes, control), log)
 
 
 def run_guarded_mother_decision(
@@ -159,4 +238,4 @@ def run_guarded_mother_decision(
 
     raw = run_mother_model_decision(problem, models, verifier, config=config, control=guarded_control,
                                     agent_source_ids=agent_source_ids, log=log, planner=planner, seed=seed)
-    return _finish(problem, raw, coverage_verifier, max_probes, final_control)
+    return _record_final(problem, _finish(problem, raw, coverage_verifier, max_probes, final_control), log)

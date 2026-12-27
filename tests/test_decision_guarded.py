@@ -134,3 +134,63 @@ def test_manual_override_never_counts_as_autonomous(route):
 def test_invalid_coverage_budget_rejected_before_dispatch(route):
     with pytest.raises(ValueError, match="budget"):
         execute(route, problem(), max_probes=True)
+
+
+@pytest.mark.parametrize("route", ["single", "mother"])
+def test_final_guard_receipt_not_raw_route_and_recheck(route, tmp_path):
+    from dataclasses import replace
+
+    from agh.decision_guarded import recheck_guarded_choice, verify_guarded_log
+    from agh.eventlog import EventLog
+
+    log = EventLog(tmp_path / "decisions.jsonl")
+    p = problem()
+    report = execute(route, p, log=log)
+    assert log.entries[-1].type == "decision.guarded.closed"
+    assert log.entries[-1].payload["status"] == "decided"
+    assert verify_guarded_log(EventLog(log.path), p, report)
+    assert recheck_guarded_choice(p, report, verifier)
+    assert not recheck_guarded_choice(p, report, verifier, max_probes=1)
+    assert not recheck_guarded_choice(p, report, lambda *args: None)
+    assert not verify_guarded_log(log, p, replace(report, option_id="right"))
+    assert not verify_guarded_log(log, problem((("e3", '{"name":"left","successful":false}'),)), report)
+    assert "Converter" not in log.path.read_text(encoding="utf-8")
+    assert '"successful"' not in log.path.read_text(encoding="utf-8")
+
+    # A perfectly intact prefix ending at the raw decision is not a final
+    # guarded receipt. Externally retained head/size detect truncation.
+    lines = log.path.read_text(encoding="utf-8").splitlines()
+    log.path.write_text("\n".join(lines[:-1]) + "\n", encoding="utf-8")
+    assert not verify_guarded_log(EventLog(log.path), p, report)
+    assert not verify_guarded_log(log, p, report)
+
+
+@pytest.mark.parametrize("route", ["single", "mother"])
+def test_guarded_receipt_records_abstention_despite_raw_decision(route, tmp_path):
+    from agh.decision_guarded import recheck_guarded_choice, verify_guarded_log
+    from agh.eventlog import EventLog
+
+    p = problem((("e3", '{"name":"left","successful":false}'),))
+    log = EventLog(tmp_path / "guard.jsonl")
+    result = execute(route, p, log=log)
+    assert result.status == "abstained"
+    assert log.entries[-1].type == "decision.guarded.closed"
+    assert log.entries[-1].payload["status"] == "abstained"
+    assert verify_guarded_log(log, p, result)
+    assert not recheck_guarded_choice(p, result, verifier)
+
+
+def test_receipt_deleted_file_and_modified_coverage_do_not_validate(tmp_path):
+    from dataclasses import replace
+
+    from agh.decision_guarded import recheck_guarded_choice, verify_guarded_log
+    from agh.eventlog import EventLog
+
+    log = EventLog(tmp_path / "receipt.jsonl")
+    p = problem()
+    result = execute("mother", p, log=log)
+    changed = replace(result, coverage=replace(result.coverage, attempted_probes=0))
+    assert not recheck_guarded_choice(p, changed, verifier)
+    assert not verify_guarded_log(log, p, changed)
+    log.path.unlink()
+    assert not verify_guarded_log(log, p, result)

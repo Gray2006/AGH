@@ -52,6 +52,11 @@ python -m agh decision-demo --route mother --veto
   原路线报告只作诊断，不可用作严格闭合结果。人工可选中断/接管/覆盖依然保留，覆盖不是自主成功。
   该模式要求主机提供能够完整检查来源的可信 verifier；不会把模型漏检、引用存在或投票一致误作无冲突证明。
   仅增加明确的 host probe，不隐含第二次模型调用，外部核验器成本单独计量。
+  若传 EventLog，则原路线结果后追加独立 `decision.guarded.closed` 最终哈希收据，绑定原问题和完整最终报告；
+  原路线先决定、后守卫拒绝时，最后记录明确为 abstained。日志只含摘要、状态与计数，不含原始引用或人工理由。
+  `verify_guarded_log` 验证报告与最终收据是否一致（不是事实真实性证明）；`recheck_guarded_choice`
+  以审查者独立核验器和 probe 上限复算当前来源闭合，不重跑模型、不能认证原推理或供应商用量。
+  另外保留外部链头/长度才能检测整链替换或删尾；完整报告有引用，仍须遵守主机权限。
 - `agh.decision_memory.DecisionMemory`：SQLite 持久化证据收据、隔离冲突、撤回、跨进程复核，
   独立留出 replay 的策略晋升与回滚；不自动改冻结策略、无明文证据保存。
   `remember_coverage` 经独立重新核验保存当前来源版本绑定收据，任何冲突/撤回不默默恢复。
