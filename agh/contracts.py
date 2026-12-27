@@ -177,7 +177,7 @@ class SettlementMessage(_Wire):
     seq: int = Field(ge=0)
     nonce: str = Field(min_length=8)
     judge_version_hash: str = Field(pattern=r"^[0-9a-f]{64}$")
-    amount_usd: float = Field(ge=0.0)
+    amount_usd: float = Field(ge=0.0, allow_inf_nan=False)
     kid: str = Field(min_length=1)
     sig: str = Field(min_length=16)
 

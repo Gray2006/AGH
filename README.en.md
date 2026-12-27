@@ -4,13 +4,13 @@
 
 **Agent Gestalt Hierarchy** — a gestalt hive thought chain. One act of whole-understanding is split into several constrained-perspective readings, merged by *conflict* and *non-closure* rather than by union, and the unclosed parts are written back into the next round. The governance layer (signatures, ledger, hash chain, bit-exact replay) is the evidence base underneath: after a run you can show what each cell saw, what the mother merged, and why the conclusion was drawn.
 
-> Status: v5.15.0 (development candidate). The chain and the rule-based cells (zero tokens) are implemented and tested; **the gain on real models has not been measured yet**. Numbers and method: [docs/gestalt-hive.md](docs/gestalt-hive.md). Evidence and negative results: [docs/what-it-proves.md](docs/what-it-proves.md).
+> Status: v5.16.0 (development candidate). The chain and the rule-based cells (zero tokens) are implemented and tested; an exploratory real-model pilot is available, but **general quality gains remain unproven**. Numbers and method: [docs/gestalt-hive.md](docs/gestalt-hive.md). Evidence and negative results: [docs/what-it-proves.md](docs/what-it-proves.md).
 
 > **Versioning**: as of 2026-12-27, the latest [PyPI release is 5.14.0](https://pypi.org/project/agh-gestalt/5.14.0/).
-> v5.15.0 is an unpublished source candidate; only new mechanisms or corpora bump the version.
+> v5.16.0 is an unpublished source candidate; only new mechanisms or corpora bump the version.
 > Installing the published wheel does not install the candidate changes.
 
-> New: portable indexed signed receipts, incremental Merkle trees, per-attempt usage accounting across model protocols, and a fail-closed autonomous budget policy. See the [iteration report and example](docs/portable-receipts.md).
+> New: adaptive views bounded by observable alerts and read budgets, evidence-aware learning with explicit verification, conflict and retraction, strictly grounded structure and signed envelopes, and paired token-accounted model evaluation. See the [5.16.0 iteration report](docs/cognitive-516.md) and [6.0.0 acceptance roadmap](docs/roadmap-6.md). Previous [portable evidence and usage governance](docs/portable-receipts.md) remains included.
 
 > Core reliability: budget idempotency, streaming audit verification, defensive MCP handling and bounded retrieval tokenization cache. See the [optimization report (Chinese)](docs/reliability-optimization.md).
 

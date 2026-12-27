@@ -1,0 +1,328 @@
+{
+  "cases": 6,
+  "arms": {
+    "single": {
+      "cases": 6,
+      "mean_f1": 0.5595238095238095,
+      "exact_items": 2,
+      "mean_known_tokens": 510.1666666666667,
+      "dispatches": 6,
+      "unknown_dispatches": 0,
+      "accounting_valid_cases": 6,
+      "cases_with_success": 6,
+      "missed_required_gap": 2,
+      "incomplete_cases": 2,
+      "escalated_cases": 0
+    },
+    "same_view_vote": {
+      "cases": 6,
+      "mean_f1": 0.5595238095238095,
+      "exact_items": 2,
+      "mean_known_tokens": 1558.1666666666667,
+      "dispatches": 18,
+      "unknown_dispatches": 0,
+      "accounting_valid_cases": 6,
+      "cases_with_success": 6,
+      "missed_required_gap": 2,
+      "incomplete_cases": 2,
+      "escalated_cases": 6
+    },
+    "fixed_union": {
+      "cases": 6,
+      "mean_f1": 0.5722222222222222,
+      "exact_items": 1,
+      "mean_known_tokens": 1571.6666666666667,
+      "dispatches": 18,
+      "unknown_dispatches": 0,
+      "accounting_valid_cases": 6,
+      "cases_with_success": 6,
+      "missed_required_gap": 2,
+      "incomplete_cases": 2,
+      "escalated_cases": 6
+    },
+    "fixed_hive": {
+      "cases": 6,
+      "mean_f1": 0.5833333333333334,
+      "exact_items": 1,
+      "mean_known_tokens": 1571.6666666666667,
+      "dispatches": 18,
+      "unknown_dispatches": 0,
+      "accounting_valid_cases": 6,
+      "cases_with_success": 6,
+      "missed_required_gap": 2,
+      "incomplete_cases": 2,
+      "escalated_cases": 6
+    },
+    "adaptive": {
+      "cases": 6,
+      "mean_f1": 0.5452380952380952,
+      "exact_items": 1,
+      "mean_known_tokens": 684.6666666666666,
+      "dispatches": 8,
+      "unknown_dispatches": 0,
+      "accounting_valid_cases": 6,
+      "cases_with_success": 6,
+      "missed_required_gap": 2,
+      "incomplete_cases": 2,
+      "escalated_cases": 1
+    }
+  },
+  "paired": {
+    "fixed_hive_vs_fixed_union": {
+      "mean_delta": 0.011111111111111108,
+      "wins": 1,
+      "ties": 5,
+      "losses": 0,
+      "mean_observed_token_delta": 0.0
+    },
+    "adaptive_vs_single": {
+      "mean_delta": -0.014285714285714254,
+      "wins": 1,
+      "ties": 3,
+      "losses": 2,
+      "mean_observed_token_delta": 174.49999999999994
+    },
+    "adaptive_vs_same_view_vote": {
+      "mean_delta": -0.014285714285714254,
+      "wins": 1,
+      "ties": 3,
+      "losses": 2,
+      "mean_observed_token_delta": -873.5000000000001
+    },
+    "adaptive_vs_fixed_hive": {
+      "mean_delta": -0.03809523809523805,
+      "wins": 2,
+      "ties": 1,
+      "losses": 3,
+      "mean_observed_token_delta": -887.0000000000001
+    }
+  },
+  "physical_dispatches": 38,
+  "physical_known_tokens": 19826,
+  "physical_unknown_dispatches": 0,
+  "scope": "shared token ceiling, observed cost frontier; not exact equal consumption",
+  "model": "Qwen/Qwen2.5-1.5B-Instruct-GGUF@91cad51170dc346986eccefdc2dd33a9da36ead9 Q4_K_M sha256:6a1a2eb6d15622bf3c96857206351ba97e1af16c30d7a74ee38970e434e9407e",
+  "engine": "llama.cpp b13729 CPU sha256:13beb4f4e63e957da0488131eaf19358097f2870ecb690e42eac845575c65d9e",
+  "corpus_sha256": "e114f98bd575b561377ff0759c22efb089789409a3dc3f0d341a01a4e9d48b07",
+  "token_ceiling_per_arm": 2400,
+  "max_completion_tokens_per_dispatch": 192,
+  "max_reads_per_arm": 3,
+  "case_ids": [
+    "precedence-01",
+    "precedence-04",
+    "precedence-06",
+    "requirements-01",
+    "requirements-04",
+    "requirements-06"
+  ],
+  "families": {
+    "precedence": {
+      "cases": 3,
+      "arms": {
+        "single": {
+          "cases": 3,
+          "mean_f1": 0.2857142857142857,
+          "exact_items": 0,
+          "mean_known_tokens": 520.6666666666666,
+          "dispatches": 3,
+          "unknown_dispatches": 0,
+          "accounting_valid_cases": 3,
+          "cases_with_success": 3,
+          "missed_required_gap": 1,
+          "incomplete_cases": 1,
+          "escalated_cases": 0
+        },
+        "same_view_vote": {
+          "cases": 3,
+          "mean_f1": 0.2857142857142857,
+          "exact_items": 0,
+          "mean_known_tokens": 1574.3333333333333,
+          "dispatches": 9,
+          "unknown_dispatches": 0,
+          "accounting_valid_cases": 3,
+          "cases_with_success": 3,
+          "missed_required_gap": 1,
+          "incomplete_cases": 1,
+          "escalated_cases": 3
+        },
+        "fixed_union": {
+          "cases": 3,
+          "mean_f1": 0.4222222222222222,
+          "exact_items": 0,
+          "mean_known_tokens": 1588.0,
+          "dispatches": 9,
+          "unknown_dispatches": 0,
+          "accounting_valid_cases": 3,
+          "cases_with_success": 3,
+          "missed_required_gap": 1,
+          "incomplete_cases": 1,
+          "escalated_cases": 3
+        },
+        "fixed_hive": {
+          "cases": 3,
+          "mean_f1": 0.4444444444444444,
+          "exact_items": 0,
+          "mean_known_tokens": 1588.0,
+          "dispatches": 9,
+          "unknown_dispatches": 0,
+          "accounting_valid_cases": 3,
+          "cases_with_success": 3,
+          "missed_required_gap": 1,
+          "incomplete_cases": 1,
+          "escalated_cases": 3
+        },
+        "adaptive": {
+          "cases": 3,
+          "mean_f1": 0.3238095238095238,
+          "exact_items": 0,
+          "mean_known_tokens": 869.6666666666666,
+          "dispatches": 5,
+          "unknown_dispatches": 0,
+          "accounting_valid_cases": 3,
+          "cases_with_success": 3,
+          "missed_required_gap": 1,
+          "incomplete_cases": 1,
+          "escalated_cases": 1
+        }
+      },
+      "paired": {
+        "fixed_hive_vs_fixed_union": {
+          "mean_delta": 0.022222222222222216,
+          "wins": 1,
+          "ties": 2,
+          "losses": 0,
+          "mean_observed_token_delta": 0.0
+        },
+        "adaptive_vs_single": {
+          "mean_delta": 0.03809523809523815,
+          "wins": 1,
+          "ties": 1,
+          "losses": 1,
+          "mean_observed_token_delta": 349.0
+        },
+        "adaptive_vs_same_view_vote": {
+          "mean_delta": 0.03809523809523815,
+          "wins": 1,
+          "ties": 1,
+          "losses": 1,
+          "mean_observed_token_delta": -704.6666666666666
+        },
+        "adaptive_vs_fixed_hive": {
+          "mean_delta": -0.12063492063492058,
+          "wins": 1,
+          "ties": 0,
+          "losses": 2,
+          "mean_observed_token_delta": -718.3333333333334
+        }
+      },
+      "physical_dispatches": 20,
+      "physical_known_tokens": 10534,
+      "physical_unknown_dispatches": 0,
+      "scope": "shared token ceiling, observed cost frontier; not exact equal consumption"
+    },
+    "requirements": {
+      "cases": 3,
+      "arms": {
+        "single": {
+          "cases": 3,
+          "mean_f1": 0.8333333333333334,
+          "exact_items": 2,
+          "mean_known_tokens": 499.6666666666667,
+          "dispatches": 3,
+          "unknown_dispatches": 0,
+          "accounting_valid_cases": 3,
+          "cases_with_success": 3,
+          "missed_required_gap": 1,
+          "incomplete_cases": 1,
+          "escalated_cases": 0
+        },
+        "same_view_vote": {
+          "cases": 3,
+          "mean_f1": 0.8333333333333334,
+          "exact_items": 2,
+          "mean_known_tokens": 1542.0,
+          "dispatches": 9,
+          "unknown_dispatches": 0,
+          "accounting_valid_cases": 3,
+          "cases_with_success": 3,
+          "missed_required_gap": 1,
+          "incomplete_cases": 1,
+          "escalated_cases": 3
+        },
+        "fixed_union": {
+          "cases": 3,
+          "mean_f1": 0.7222222222222222,
+          "exact_items": 1,
+          "mean_known_tokens": 1555.3333333333333,
+          "dispatches": 9,
+          "unknown_dispatches": 0,
+          "accounting_valid_cases": 3,
+          "cases_with_success": 3,
+          "missed_required_gap": 1,
+          "incomplete_cases": 1,
+          "escalated_cases": 3
+        },
+        "fixed_hive": {
+          "cases": 3,
+          "mean_f1": 0.7222222222222222,
+          "exact_items": 1,
+          "mean_known_tokens": 1555.3333333333333,
+          "dispatches": 9,
+          "unknown_dispatches": 0,
+          "accounting_valid_cases": 3,
+          "cases_with_success": 3,
+          "missed_required_gap": 1,
+          "incomplete_cases": 1,
+          "escalated_cases": 3
+        },
+        "adaptive": {
+          "cases": 3,
+          "mean_f1": 0.7666666666666666,
+          "exact_items": 1,
+          "mean_known_tokens": 499.6666666666667,
+          "dispatches": 3,
+          "unknown_dispatches": 0,
+          "accounting_valid_cases": 3,
+          "cases_with_success": 3,
+          "missed_required_gap": 1,
+          "incomplete_cases": 1,
+          "escalated_cases": 0
+        }
+      },
+      "paired": {
+        "fixed_hive_vs_fixed_union": {
+          "mean_delta": 0.0,
+          "wins": 0,
+          "ties": 3,
+          "losses": 0,
+          "mean_observed_token_delta": 0.0
+        },
+        "adaptive_vs_single": {
+          "mean_delta": -0.06666666666666665,
+          "wins": 0,
+          "ties": 2,
+          "losses": 1,
+          "mean_observed_token_delta": 0.0
+        },
+        "adaptive_vs_same_view_vote": {
+          "mean_delta": -0.06666666666666665,
+          "wins": 0,
+          "ties": 2,
+          "losses": 1,
+          "mean_observed_token_delta": -1042.3333333333333
+        },
+        "adaptive_vs_fixed_hive": {
+          "mean_delta": 0.044444444444444474,
+          "wins": 1,
+          "ties": 1,
+          "losses": 1,
+          "mean_observed_token_delta": -1055.6666666666665
+        }
+      },
+      "physical_dispatches": 18,
+      "physical_known_tokens": 9292,
+      "physical_unknown_dispatches": 0,
+      "scope": "shared token ceiling, observed cost frontier; not exact equal consumption"
+    }
+  }
+}

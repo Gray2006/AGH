@@ -59,12 +59,14 @@ from __future__ import annotations
 import json
 import os
 import sys
+from collections import Counter
 from collections.abc import Callable, Iterable, Iterator
 from pathlib import Path
 from typing import Any
 
 from . import __version__
-from .hive import HiveConfig, run_hive_chain
+from .hive import HiveConfig, material_digest, run_hive_chain
+from .hive_adaptive import AdaptiveHiveConfig, run_adaptive_hive
 from .hive_kb import FileSource
 from .hive_learn import run_learning_chain
 from .hive_rule import MechanicalWorker
@@ -172,24 +174,41 @@ def tool_read_material(args: dict[str, Any]) -> dict[str, Any]:
     这是最基础的工具：给一段材料，让五个格式塔视角各读一遍，
     再按冲突和共有缺口合并——不是取并集。
     """
-    material = _material(args, {"material", "rounds"})
+    material = _material(args, {"material", "rounds", "adaptive"})
     rounds = _rounds(args, "rounds", 8)
-
-    cfg = HiveConfig(max_rounds=rounds)
-    report = run_hive_chain(material, [MechanicalWorker()], cfg=cfg)
+    adaptive = args.get("adaptive", False)
+    if type(adaptive) is not bool:
+        raise ValueError("adaptive 必须是布尔值")
+    worker = MechanicalWorker()
+    if adaptive:
+        report = run_adaptive_hive(
+            material, worker, adaptive=AdaptiveHiveConfig(max_reads=rounds, max_rounds=rounds)
+        )
+        n_rounds = report.attempted_reads
+        gap_trace = None  # adaptive trace lists routing decisions, not fixed-round gaps
+    else:
+        report = run_hive_chain(material, [worker], cfg=HiveConfig(max_rounds=rounds))
+        n_rounds = len(report.rounds)
+        gap_trace = report.gap_trace
     final = report.final
 
     payload = {
+        "mode": "adaptive" if adaptive else "fixed",
         "foreground": list(final.agreed_figure),
+        "all_foreground": list(final.foreground),
         "contested": list(final.contested),
         "open_gaps": list(final.open_gaps),
         "consensus": round(final.consensus, 4),
         "entropy": round(final.entropy, 4),
         "ambiguous": final.ambiguous,
-        "rounds": len(report.rounds),
+        "rounds": n_rounds,
         "closed_reason": report.closed_reason,
+        "converged": report.converged,
         "reads": report.reads,
-        "gap_trace": report.gap_trace,
+        "attempted_reads": report.attempted_reads,
+        "failed_reads": report.failed_reads,
+        "gap_trace": gap_trace,
+        "scope": "mechanical_structure_not_verified_truth",
         "failures": list(report.failures),
     }
     return _payload_result(payload)
@@ -197,8 +216,11 @@ def tool_read_material(args: dict[str, Any]) -> dict[str, Any]:
 
 def tool_learn(args: dict[str, Any]) -> dict[str, Any]:
     """跑学习回路：读材料 -> 找缺口 -> 查知识库 -> 产生新疑问 -> 带着新知识再读。"""
-    material = _material(args, {"material", "max_rounds"})
+    material = _material(args, {"material", "max_rounds", "refresh_final"})
     max_rounds = _rounds(args, "max_rounds", 6)
+    refresh_final = args.get("refresh_final", False)
+    if type(refresh_final) is not bool:
+        raise ValueError("refresh_final 必须是布尔值")
 
     kb = _kb_path()
     source: Any
@@ -218,6 +240,7 @@ def tool_learn(args: dict[str, Any]) -> dict[str, Any]:
         source,
         cfg=HiveConfig(max_rounds=3),
         max_learn_rounds=max_rounds,
+        refresh_final=refresh_final,
     )
 
     rounds = [
@@ -226,6 +249,8 @@ def tool_learn(args: dict[str, Any]) -> dict[str, Any]:
             "query": r.query,
             "gaps": list(r.gaps),
             "fetched": list(r.fetched),
+            "applied": list(r.applied),
+            "evidence_status_counts": dict(Counter(record.status for record in r.evidence)),
             "new_questions": list(r.new_questions),
             "followup": r.followup,
             "stagnant": r.stagnant,
@@ -236,6 +261,20 @@ def tool_learn(args: dict[str, Any]) -> dict[str, Any]:
         "note": kb_note,
         "rounds": rounds,
         "learned": list(report.learned),
+        "verified": list(report.verified),
+        "pending": list(report.pending),
+        "final_is_current": report.final_is_current,
+        "final_read_reason": report.final_read_reason,
+        "read_passes": report.read_passes,
+        "retrieval_calls": report.retrieval_calls,
+        "extra_final_read": report.extra_final_read,
+        "attempted_reads": report.attempted_reads,
+        "failed_reads": report.failed_reads,
+        "last_read_material_sha256": (
+            material_digest(report.final_material) if report.final_material is not None else None
+        ),
+        "enriched_material_sha256": material_digest(report.material),
+        "verification_scope": "local_retrieved_context_not_verified_facts",
         "questions": list(report.questions),
         "closed_reason": report.closed_reason,
         "material_grew_by": len(report.material) - len(material),
@@ -275,7 +314,8 @@ TOOLS: list[dict[str, Any]] = [
             "用格式塔蜂巢读一段材料：五个视角（邻近/相似/连续/闭合/图形-背景）"
             "各读一遍完整材料，再按冲突和共有缺口合并。返回整体图景(foreground)、"
             "有争议的部分(contested)、未闭合的缺口(open_gaps)。"
-            "适合需要「整体结构」而不是「要点列表」的场合。"
+            "适合需要「整体结构」而不是「要点列表」的场合。adaptive=true 启用有界增量视角；"
+            "foreground 保留历史共识口径，all_foreground 是完整结构候选。"
         ),
         "inputSchema": {
             "type": "object",
@@ -287,6 +327,7 @@ TOOLS: list[dict[str, Any]] = [
                     "minimum": 1,
                     "maximum": 8,
                 },
+                "adaptive": {"type": "boolean", "description": "可选低成本视角路由；rounds 此时限制读取尝试数"},
             },
             "required": ["material"],
             "additionalProperties": False,
@@ -296,7 +337,8 @@ TOOLS: list[dict[str, Any]] = [
         "name": "agh_learn",
         "description": (
             "主动学习：读材料 -> 发现缺口 -> 查知识库 -> 产生新疑问 -> 带着新知识再读。"
-            "每一轮的检索词来自上一轮的疑问。返回学到的知识、产生过的疑问、材料增长量。"
+            "每一轮的检索词来自上一轮的疑问。返回新应用的上下文、证据状态及是否已重读；"
+            "本地检索文本不等于核实事实。"
             "需要知识库，用环境变量 AGH_KB 指定；未指定则只能发现缺口。"
         ),
         "inputSchema": {
@@ -309,6 +351,7 @@ TOOLS: list[dict[str, Any]] = [
                     "minimum": 1,
                     "maximum": 6,
                 },
+                "refresh_final": {"type": "boolean", "description": "最后新增材料时额外做一次有限本地读取"},
             },
             "required": ["material"],
             "additionalProperties": False,

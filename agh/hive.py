@@ -655,6 +655,23 @@ class WorkerError(RuntimeError):
     """一格崩了不该带走整条链：记下来，继续跑。"""
 
 
+def _validate_worker_reading(reading: GestaltReading) -> None:
+    """Reject broken worker contracts before they can contaminate a merge."""
+    if not isinstance(reading, GestaltReading):
+        raise WorkerError("worker did not return a GestaltReading")
+    if (
+        isinstance(reading.closure, bool)
+        or not isinstance(reading.closure, (int, float))
+        or not math.isfinite(reading.closure)
+        or not 0 <= reading.closure <= 1
+    ):
+        raise WorkerError("worker closure must be a finite number between 0 and 1")
+    for name in ("figure", "ground", "gaps", "features"):
+        items = getattr(reading, name)
+        if not isinstance(items, (tuple, list)) or any(not isinstance(item, str) or not item for item in items):
+            raise WorkerError(f"worker {name} must contain strings")
+
+
 @dataclass
 class HiveRound:
     index: int
@@ -663,12 +680,28 @@ class HiveRound:
     frames: list[Frame]
     failures: list[str] = field(default_factory=list)
 
+    @property
+    def attempted_reads(self) -> int:
+        """Number of worker.read invocations (not provider retry count)."""
+        return self.successful_reads + self.failed_reads
+
+    @property
+    def successful_reads(self) -> int:
+        return len(self.readings)
+
+    @property
+    def failed_reads(self) -> int:
+        return len(self.failures)
+
     def as_dict(self) -> dict[str, Any]:
         return {
             "round": self.index,
             "readings": [r.as_dict() for r in self.readings],
             "merge": self.merge.as_dict(),
             "frames": [f.name for f in self.frames],
+            "attempted_reads": self.attempted_reads,
+            "successful_reads": self.successful_reads,
+            "failed_reads": self.failed_reads,
             "failures": list(self.failures),
         }
 
@@ -775,7 +808,31 @@ class HiveChainReport:
 
     @property
     def converged(self) -> bool:
-        return self.closed_reason in {"gaps_closed", "no_reading"}
+        """Structural convergence, not a claim that a conclusion is true or verified."""
+        return bool(
+            self.closed_reason == "gaps_closed"
+            and self.rounds
+            and not self.rounds[-1].failures
+            and self.final.foreground
+            and not self.final.ambiguous
+            and not any(r.gaps for r in self.rounds[-1].readings)
+            and not self.final.contested
+            and not self.final.open_gaps
+        )
+
+    @property
+    def successful_reads(self) -> int:
+        """Successful worker.read invocations; preserves the legacy reads field."""
+        return self.reads
+
+    @property
+    def failed_reads(self) -> int:
+        return len(self.failures)
+
+    @property
+    def attempted_reads(self) -> int:
+        """All worker.read attempts, including failures. Not network retries or token counts."""
+        return self.successful_reads + self.failed_reads
 
     def as_dict(self) -> dict[str, Any]:
         return {
@@ -785,7 +842,11 @@ class HiveChainReport:
             "gap_trace": self.gap_trace,
             "contested_trace": self.contested_trace,
             "closed_reason": self.closed_reason,
+            "converged": self.converged,
             "reads": self.reads,
+            "attempted_reads": self.attempted_reads,
+            "successful_reads": self.successful_reads,
+            "failed_reads": self.failed_reads,
             "failures": list(self.failures),
             "log_path": self.log_path,
             "l1_bit_exact": self.l1_bit_exact,
@@ -801,7 +862,7 @@ def material_digest(material: str) -> str:
 def _reframe_all(frames: Sequence[Frame], *, round_index: int, merge: GestaltMerge) -> list[Frame]:
     """下一轮：每格带着冲突与缺口重看，并补一格专门盯闭合。"""
     out = [f.reframed(round_index=round_index, contested=merge.contested, gaps=merge.open_gaps) for f in frames]
-    if merge.open_gaps:
+    if merge.open_gaps and not any(frame.name == CLOSURE_FRAME.name for frame in frames):
         out.append(CLOSURE_FRAME.reframed(round_index=round_index, contested=merge.contested, gaps=merge.open_gaps))
     return out
 
@@ -823,8 +884,11 @@ def run_hive_chain(
     if not workers:
         raise ValueError("至少需要一个格")
     config = cfg or HiveConfig()
-    base_frames = list(frames) if frames is not None else list(FRAMES)
-    frames_now = frame_factory(base_frames) if frame_factory else base_frames
+    available_frames = list(frames) if frames is not None else list(FRAMES)
+    # The factory defines the selected base set, not just a first-round hint.
+    # Reframe it on later rounds; do not quietly restore deselected views.
+    base_frames = list(frame_factory(available_frames)) if frame_factory else available_frames
+    frames_now = list(base_frames)
     if not frames_now:
         raise ValueError("至少需要一个视角")
 
@@ -832,11 +896,14 @@ def run_hive_chain(
 
     def emit(type_: str, payload: dict[str, Any]) -> None:
         nonlocal state
+        # No-log runs do not consume replay state; avoid deep-copying and
+        # hashing it for every view when the caller did not request a log.
+        if log is None:
+            return
         probe = LogEntry(seq=0, ts=0, type=type_, payload=payload, prev_hash="", hash="")
         next_state = hive_reducer(state, probe)
         digest = state_digest(next_state)
-        if log is not None:
-            log.append(type_, {**payload, "state_digest": digest})
+        log.append(type_, {**payload, "state_digest": digest})
         state = next_state
 
     emit(
@@ -864,6 +931,7 @@ def run_hive_chain(
             for frame in frames_now:
                 try:
                     reading = worker.read(material, frame)
+                    _validate_worker_reading(reading)
                 except Exception as exc:  # 一格崩了不带走整条链
                     message = f"{worker.name}/{frame.name}: {type(exc).__name__}: {exc}"
                     round_failures.append(message)
@@ -919,9 +987,19 @@ def run_hive_chain(
         )
         rounds.append(HiveRound(index, readings, merge, list(frames_now), round_failures))
 
-        # 终止判定：缺口清空 → 收敛；缺口连续不降 → 停手，别自问自答
+        # No common gaps is NOT proof of complete evidence (failed views,
+        # minority gaps and high entropy can all hide unresolved issues).
         if not merge.open_gaps and not merge.contested:
-            closed_reason = "gaps_closed"
+            if round_failures:
+                closed_reason = "partial_reading"
+            elif not merge.foreground:
+                closed_reason = "no_evidence"
+            elif merge.ambiguous:
+                closed_reason = "ambiguous"
+            elif any(r.gaps for r in readings):
+                closed_reason = "unresolved_gaps"
+            else:
+                closed_reason = "gaps_closed"
             break
         current_open = len(merge.open_gaps)
         if prev_open is not None and current_open >= prev_open:
@@ -941,9 +1019,19 @@ def run_hive_chain(
             {"round": index, "frames": [[f.principle, f.name] for f in frames_now]},
         )
 
-    emit("hive.chain.closed", {"reason": closed_reason, "rounds": len(rounds)})
+    successful = sum(len(r.readings) for r in rounds)
+    emit(
+        "hive.chain.closed",
+        {
+            "reason": closed_reason,
+            "rounds": len(rounds),
+            "attempted_reads": successful + len(failures),
+            "successful_reads": successful,
+            "failed_reads": len(failures),
+        },
+    )
     if not rounds:  # 一轮都没读成
-        empty = GestaltMerge(n_cells=0)
+        empty = GestaltMerge(n_cells=0, ambiguous=True, notes=("没有成功读数",))
         return HiveChainReport([], empty, empty, closed_reason, 0, failures)
 
     return HiveChainReport(
@@ -951,7 +1039,7 @@ def run_hive_chain(
         first=rounds[0].merge,
         final=last_merge or rounds[-1].merge,
         closed_reason=closed_reason,
-        reads=sum(len(r.readings) for r in rounds),
+        reads=successful,
         failures=failures,
     )
 

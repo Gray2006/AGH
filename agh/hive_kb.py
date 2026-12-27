@@ -36,10 +36,16 @@
 from __future__ import annotations
 
 import json
+import math
 import re
+import time
 from collections.abc import Callable, Iterable, Sequence
+from dataclasses import dataclass
 from functools import lru_cache
+from itertools import islice
 from pathlib import Path
+
+from .hive_evidence import EvidenceCandidate
 
 _TOKEN_SPLIT = re.compile(r"[，。？、；：\s]+")
 
@@ -126,18 +132,34 @@ def load_entries(path: str | Path) -> list[KnowledgeEntry]:
     if not p.exists():
         return []
     out: list[KnowledgeEntry] = []
+    batches: dict[tuple[str, str], _CacheBatch] = {}
     for raw in p.read_text(encoding="utf-8").splitlines():
         line = raw.strip()
         if not line or line.startswith("#"):
             continue
         if line.startswith("{"):
             try:
-                out.append(KnowledgeEntry.from_dict(json.loads(line)))
+                payload = json.loads(line)
+                if payload.get("cache_version") == 2:
+                    # The cache is also a readable KB, but only its current
+                    # batches are searchable. Old snapshots remain on disk
+                    # for explicit inspection, not silent reintroduction.
+                    decoded = _decode_cache_batch(payload)
+                    if decoded is not None:
+                        owner, question, batch = decoded
+                        batches[(owner, question)] = batch
+                else:
+                    out.append(KnowledgeEntry.from_dict(payload))
             except json.JSONDecodeError:
-                # 坏行不当知识，也不静默丢——记成一条原文
-                out.append(KnowledgeEntry(line))
+                # Never interpret a partial cache append as knowledge.
+                if not line.startswith('{"cache_version"'):
+                    out.append(KnowledgeEntry(line))
         else:
             out.append(KnowledgeEntry(line))
+    if batches:
+        out = [e for e in out if (e.source, e.question) not in batches]
+        for (owner, question), batch in batches.items():
+            out.extend(KnowledgeEntry(answer, question=question, source=owner) for answer in batch.answers if answer)
     return out
 
 
@@ -242,8 +264,8 @@ class FileSource:
         self._entries = load_entries(self._path)
         self._answer_units.cache_clear()
 
-    def query(self, question: str, *, limit: int = 3) -> tuple[str, ...]:
-        """按查询找知识。
+    def _ranked(self, question: str, *, limit: int = 3) -> tuple[KnowledgeEntry, ...]:
+        """按查询给知识条目排序（保留来源元数据）。
 
         启用 `synonyms` 时会把查询展开成一组等价说法，每条分别打分取最大。
         这样「缓存写满」能匹配到知识里的「缓冲区已满」——
@@ -284,27 +306,127 @@ class FileSource:
                 scored.append((best, i, e))
         # Exactly the original deterministic ranking, including ties.
         scored.sort(key=lambda x: (-x[0], x[1]))
-        return tuple(e.answer for _, _, e in scored[:limit])
+        return tuple(e for _, _, e in scored[:limit])
+
+    def query(self, question: str, *, limit: int = 3) -> tuple[str, ...]:
+        return tuple(entry.answer for entry in self._ranked(question, limit=limit))
+
+
+class FileEvidenceSource(FileSource):
+    """Opt-in rich adapter; recorded source labels are unverified assertions.
+
+    Each file entry offers its actual answer and source reference, without
+    inventing a URL or grouping unrelated claims. A caller-supplied evidence
+    verifier is still required by the learning loop before admission.
+    """
+
+    def query_evidence(self, question: str, *, limit: int = 3) -> tuple[EvidenceCandidate, ...]:
+        return tuple(
+            EvidenceCandidate(text=entry.answer, source_ref=entry.source, evidence_text=entry.answer)
+            for entry in self._ranked(question, limit=limit)
+        )
+
+
+@dataclass(frozen=True)
+class _CacheBatch:
+    answers: tuple[str, ...]
+    limit: int
+    cached_at: float | None
+
+
+def _finite_timestamp(value: object) -> bool:
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        return False
+    try:
+        return math.isfinite(value)
+    except OverflowError:
+        return False
+
+
+def _decode_cache_batch(data: dict) -> tuple[str, str, _CacheBatch] | None:
+    answers, limit, stamp = data.get("answers"), data.get("limit"), data.get("cached_at")
+    owner, question = data.get("owner"), data.get("q")
+    if (
+        not isinstance(owner, str)
+        or not isinstance(question, str)
+        or not isinstance(answers, list)
+        or not all(isinstance(a, str) for a in answers)
+        or type(limit) is not int
+        or limit <= 0
+        or len(answers) > limit
+        or not _finite_timestamp(stamp)
+        or data.get("src") != (owner if answers else "__miss__")
+    ):
+        return None
+    return owner, question, _CacheBatch(tuple(answers), limit, float(stamp))
 
 
 class CachedSource:
-    """包住一个源：命中缓存就不问上游，未命中则问并把结果落盘。
+    """Persistent text-only cache of bounded retrieval batches.
 
-    缓存文件是 JSON Lines，可以直接当知识库审阅——
-    「学到了什么」必须可复核。
+    A batch is a snapshot for its requested limit. It may serve a smaller
+    request from its prefix; a larger request queries the source, even if
+    the earlier batch was empty or returned fewer items than requested.
+    Zero-limit calls never query or poison the cache.
+
+    Version-2 JSONL stores one complete batch per line (question, answers,
+    owner/source, requested limit and retrieval time). The previous row-per-
+    answer format is readable: positive legacy rows can satisfy only the
+    number actually stored; old miss markers have unknown requested limits
+    and must be rechecked. Use a dedicated cache path or name for each source.
+    Optional TTL and `refresh=True` recheck rather than delete historical
+    disk records. This cache stores exactly the raw query/answer text that
+    callers explicitly chose to persist, not verified knowledge.
     """
 
-    def __init__(self, inner: object, cache_path: str | Path, *, name: str = "") -> None:
+    def __init__(
+        self,
+        inner: object,
+        cache_path: str | Path,
+        *,
+        name: str = "",
+        ttl_seconds: float | None = None,
+        clock: Callable[[], float] | None = None,
+    ) -> None:
+        if ttl_seconds is not None and (not _finite_timestamp(ttl_seconds) or ttl_seconds < 0):
+            raise ValueError("ttl_seconds must be a finite non-negative duration or None")
         self._inner = inner
         self._cache_path = Path(cache_path)
         self._name = name or f"cached:{getattr(inner, 'name', '?')}"
+        self._ttl = ttl_seconds
+        self._clock = clock or time.time
         self._hits = 0
-        self._cache: dict[str, tuple[str, ...]] = {}
-        for e in load_entries(self._cache_path):
-            if e.source == "__miss__" or not e.answer:
-                self._cache.setdefault(e.question, ())
+        self._cache: dict[str, _CacheBatch] = {}
+        if self._cache_path.exists():
+            self._load_cache()
+
+    def _load_cache(self) -> None:
+        legacy: dict[str, list[str]] = {}
+        batches: dict[str, _CacheBatch] = {}
+        for line in self._cache_path.read_text(encoding="utf-8").splitlines():
+            try:
+                data = json.loads(line)
+            except json.JSONDecodeError:
                 continue
-            self._cache[e.question] = (*self._cache.get(e.question, ()), e.answer)
+            if not isinstance(data, dict) or not isinstance(data.get("q"), str):
+                continue
+            question = data["q"]
+            if data.get("cache_version") == 2:
+                decoded = _decode_cache_batch(data)
+                if decoded is not None:
+                    owner, question, batch = decoded
+                    if owner == self._name:
+                        batches[question] = batch
+            elif self._ttl is None and data.get("src") == self._name:
+                answer = data.get("a")
+                if isinstance(answer, str) and answer:
+                    previous = legacy.setdefault(question, [])
+                    if answer not in previous:
+                        previous.append(answer)
+        for question, answers in legacy.items():
+            self._cache[question] = _CacheBatch(tuple(answers), len(answers), None)
+        # A current-format batch supersedes legacy rows, including an explicit miss.
+        self._cache.update(batches)
 
     @property
     def name(self) -> str:
@@ -315,29 +437,50 @@ class CachedSource:
         """缓存命中次数，用于观察重复检索有多少。"""
         return self._hits
 
-    def query(self, question: str, *, limit: int = 3) -> tuple[str, ...]:
-        if question in self._cache:
+    def query(self, question: str, *, limit: int = 3, refresh: bool = False) -> tuple[str, ...]:
+        if type(limit) is not int or limit < 0:
+            raise ValueError("limit 必须是非负整数")
+        if not limit:
+            return ()
+        batch = self._cache.get(question)
+        if (
+            not refresh
+            and batch
+            and batch.limit >= limit
+            and (
+                self._ttl is None or (batch.cached_at is not None and 0 <= self._clock() - batch.cached_at < self._ttl)
+            )
+        ):
             self._hits += 1
-            return self._cache[question][:limit]
+            return batch.answers[:limit]
 
         inner_query = getattr(self._inner, "query", None)
-        result: tuple[str, ...] = ()
-        if callable(inner_query):
-            raw = inner_query(question, limit=limit)
-            result = tuple(str(x) for x in raw)
-
-        self._cache[question] = result
-        self._append_cache(question, result)
+        if not callable(inner_query):
+            raise TypeError("cached source must implement query")
+        raw = inner_query(question, limit=limit)
+        if isinstance(raw, str):
+            raise TypeError("knowledge source must return a sequence, not a single string")
+        result = tuple(islice(raw, limit))
+        if not all(isinstance(a, str) for a in result):
+            raise TypeError("knowledge source must return strings")
+        batch = _CacheBatch(result, limit, self._clock())
+        self._append_cache(question, batch)
+        self._cache[question] = batch
         return result
 
-    def _append_cache(self, question: str, answers: Sequence[str]) -> None:
+    def _append_cache(self, question: str, batch: _CacheBatch) -> None:
         self._cache_path.parent.mkdir(parents=True, exist_ok=True)
+        payload = {
+            "cache_version": 2,
+            "q": question,
+            "answers": list(batch.answers),
+            "src": self._name if batch.answers else "__miss__",
+            "owner": self._name,
+            "limit": batch.limit,
+            "cached_at": batch.cached_at,
+        }
         with self._cache_path.open("a", encoding="utf-8") as f:
-            for a in answers:
-                f.write(json.dumps({"q": question, "a": a, "src": self._name}, ensure_ascii=False) + "\n")
-            if not answers:
-                # 记录「查过但没有」，避免下次重复检索
-                f.write(json.dumps({"q": question, "a": "", "src": "__miss__"}, ensure_ascii=False) + "\n")
+            f.write(json.dumps(payload, ensure_ascii=False) + "\n")
 
 
-__all__ = ["CachedSource", "FileSource", "KnowledgeEntry", "load_entries"]
+__all__ = ["CachedSource", "FileEvidenceSource", "FileSource", "KnowledgeEntry", "load_entries"]
