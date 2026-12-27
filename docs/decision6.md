@@ -185,3 +185,19 @@ print(result.option_id)  # a。无人工汇总，无模型调用
   机制回归已通过，真实模型效果待独立测试。两视角包不等同于两个独立模型。
 
 母巢模型规划的初始校准原始记录为 `evaluation/decision6-planner-qwen3b-calibration.jsonl.gz`。
+
+### Interrupted evaluation checkpoints
+
+Use `python -m scripts.checkpoint_decision6 --manifest RUN/manifest.json
+--trace RUN/trace.jsonl --archive BACKUP.zip` to audit and preserve the exact
+trace bytes independently of either frozen inference driver. The emitted receipt
+records the manifest digest, complete ordered case-prefix digest, byte length,
+physical calls, known tokens and unknown calls. Pass a previously trusted
+receipt with `--previous-receipt` to reject manifest changes, truncation or
+rewritten completed rows. A torn final line is retained verbatim but returns
+exit code 2 and is **not** safe to resume; do not silently delete it. The ZIP is
+published atomically without replacing an existing backup. Keep a copy with
+independent durable storage. The receipt is an integrity aid, not attestation
+of model execution, proof of correct answers or recovery of unavailable bytes.
+This does not modify either frozen corpus or execution driver, and it makes
+zero model calls.
