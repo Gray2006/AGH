@@ -75,3 +75,58 @@ def test_memory_rechecks_and_quarantines_conflicts(tmp_path):
     r2 = reopened.lookup("backup-drill:b:restore")[0]
     reopened.revoke(r2.evidence_id, reason="new test invalidated old result")
     assert reopened.lookup("backup-drill:b:restore") == ()
+
+
+def test_learning_rejects_stale_review_that_omits_new_conflict(tmp_path):
+    from agh.decision_coverage import remember_coverage
+    from agh.decision_memory import DecisionMemory
+
+    memory = DecisionMemory(tmp_path / "stale.sqlite")
+    old = audit_source_coverage(PROBLEM, verifier)
+    changed = DecisionProblem(PROBLEM.question, PROBLEM.options, PROBLEM.criteria,
+                              (*PROBLEM.sources, ("r3", '{"option":"a","criterion":"restore","result":"fail"}')))
+    with pytest.raises(ValueError, match="coverage changed"):
+        remember_coverage(changed, old, memory, verifier, scope="drill", producer_id="agent",
+                          reviewer_id="reviewer", source_versions={"r1": "1", "r2": "1", "r3": "1"})
+    assert memory.lookup("drill:a:restore") == memory.lookup("drill:b:restore") == ()
+
+
+def test_learning_rejects_forged_complete_review_and_partial_recheck(tmp_path):
+    from dataclasses import replace
+
+    from agh.decision_coverage import remember_coverage
+    from agh.decision_memory import DecisionMemory
+
+    memory = DecisionMemory(tmp_path / "forged.sqlite")
+    original = audit_source_coverage(PROBLEM, verifier)
+    kwargs = {"scope": "drill", "producer_id": "agent", "reviewer_id": "reviewer",
+              "source_versions": {"r1": "1", "r2": "1"}}
+    for forged in (replace(original, evidence=original.evidence[:1]), replace(original, decision="b")):
+        with pytest.raises(ValueError, match="coverage changed"):
+            remember_coverage(PROBLEM, forged, memory, verifier, **kwargs)
+    with pytest.raises(ValueError, match="coverage changed"):
+        remember_coverage(PROBLEM, original, memory, verifier, max_probes=7, **kwargs)
+    assert memory.lookup("drill:a:restore") == memory.lookup("drill:b:restore") == ()
+
+
+def test_learning_revalidates_negative_relations_before_any_write(tmp_path):
+    from agh.decision_coverage import remember_coverage
+    from agh.decision_memory import DecisionMemory
+
+    memory = DecisionMemory(tmp_path / "negative.sqlite")
+    original = audit_source_coverage(PROBLEM, verifier)
+    calls = []
+
+    def no_longer_complete(o, c, stance, ref, quote):
+        calls.append((o, c, stance, ref))
+        # Every previously accepted assertion still passes its recheck.
+        # A previously negative relation, however, has become unknown.
+        if (o, c, stance, ref) == ("a", "restore", "refute", "r1"):
+            return None
+        return verifier(o, c, stance, ref, quote)
+
+    with pytest.raises(ValueError, match="coverage changed"):
+        remember_coverage(PROBLEM, original, memory, no_longer_complete, scope="drill",
+                          producer_id="agent", reviewer_id="reviewer", source_versions={"r1": "1", "r2": "1"})
+    assert len(calls) == original.required_probes
+    assert memory.lookup("drill:a:restore") == memory.lookup("drill:b:restore") == ()

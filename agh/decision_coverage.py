@@ -97,13 +97,18 @@ def audit_source_coverage(
 def remember_coverage(
     problem: DecisionProblem, review: CoverageReview, memory, verifier: RelationVerifier,
     *, scope: str, source_versions: dict[str, str], producer_id: str, reviewer_id: str,
+    max_probes: int = 256,
 ):
     """Persist verified coverage as independently re-reviewed hash receipts.
 
     The host names a stable task scope and supplies current source versions.
     Do not treat an old receipt as current truth without matching source
-    material and checking revocation. Recheck every recorded relation; a
-    failed/revoked/quarantined receipt cannot silently become accepted.
+    material and checking revocation. Independently rescan the entire current
+    declared source set before writing any receipt. The host supplies the
+    rescan limit; every stored positive relation is separately rechecked
+    (at most one extra recheck per accepted probe). A stale/forged coverage
+    object may otherwise hide a newly contradictory source. A failed,
+    revoked or quarantined receipt cannot silently become accepted.
     """
     from .decision_memory import DecisionMemory, EvidenceInput, ReviewVerdict, content_digest
 
@@ -113,6 +118,9 @@ def remember_coverage(
         raise ValueError("stable scope and exact source versions required")
     if any(not isinstance(v, str) or not v.strip() for v in source_versions.values()):
         raise ValueError("invalid source version")
+    current = audit_source_coverage(problem, verifier, max_probes=max_probes)
+    if not current.complete or current != review:
+        raise ValueError("coverage changed or could not be independently reproduced")
     sources = dict(problem.sources)
     receipts = []
     for record in review.evidence:
