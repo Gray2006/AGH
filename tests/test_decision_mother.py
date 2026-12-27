@@ -506,3 +506,29 @@ def test_malformed_replay_payload_types_rejected():
     assert not verify_mother_report(TASK, replace(report, permissions=(("reader", None), ("operator", ("approval",)))))
     assert not verify_mother_report(TASK, replace(report, intervention=MotherIntervention("continue")))
     assert not verify_mother_report(TASK, replace(report, stop_reason="human_intervention"))
+
+
+def test_echo_of_an_existing_relation_is_not_an_independent_child_contribution():
+    wide = replace(APPROVAL, criteria=TASK.criteria, source_ids=("approval", "readiness"))
+    repeated = replace(READINESS, options=("A",))
+    report, _ = fixture(
+        plan=MotherPlan((wide, repeated), 0),
+        replies={"reader": ChildResult((A_APPROVED, B_DENIED, A_READY), 2),
+                 "operator": ChildResult((A_READY,), 1)},
+    )
+    assert report.decision.status == "abstained"
+    assert report.decision.reason == "insufficient_child_evidence"
+
+
+def test_identical_source_aliases_do_not_create_independent_child_contribution():
+    task = replace(TASK, sources=(*TASK.sources, MotherSource("copy", TASK.sources[1].text)))
+    wide = replace(APPROVAL, criteria=TASK.criteria, source_ids=("approval", "readiness"))
+    alias = replace(READINESS, options=("A",), source_ids=("copy",))
+    report = run_mother(
+        task, lambda *_: MotherPlan((wide, alias), 0),
+        {"reader": lambda *_: ChildResult((A_APPROVED, B_DENIED, A_READY), 1),
+         "operator": lambda *_: ChildResult((replace(A_READY, source_id="copy", quote="A ready;"),), 1)},
+        lambda *_: True,
+    )
+    assert report.decision.reason == "insufficient_child_evidence"
+    assert verify_mother_report(task, report, verifier=lambda *_: True)

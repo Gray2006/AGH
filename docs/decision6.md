@@ -34,6 +34,10 @@ python -m agh decision-demo --route mother --veto
 - `agh.decision.DecisionProblem`、`run_single_model_decision`、`run_mother_model_decision`:
   共同的选项、硬条件、来源接口，默认母巢确定性拆解选项、零 planner Token；
   使用多个独立 adapter 对各自任务发起调用，权重可相同或不同。
+  依赖子任务可获得前序已核验、权限交集内的紧凑关系 ID（最多 768 字符 JSON），
+  不传原始模型回复、拒绝的猜测或越权来源；已由真实 Token 预检计量。
+  母巢只把新增来源关系计为贡献：重复引用、改变引文、同文不同 ID 都不能充当第二子智能体实质贡献。
+  默认无依赖的拆分路径提示和调用数不变；修复后，原先只靠重复引用满足多子级条件的报告不再被当前规则认证。
 - `agh.decision_model.DecisionModel`：注入一次调用的 backend，完整 prompt 预计量、输出上限、
   精确 JSON、拒绝未授权来源/选项/条件；支持开放候选 claims 或每个条件的 source slots。
   源正文由 host 按模型选择的 ref 附上，不归功为模型逐字生成。模型输出截断或不合法不计作有效视角。

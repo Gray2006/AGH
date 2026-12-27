@@ -448,7 +448,17 @@ def _aggregate(task: MotherTask, evidence: Sequence[ReviewedClaim]) -> MotherDec
     ruled_out = {o for o in task.options if any("refute" in states.get((o, c), ()) for c in task.criteria)}
     complete = [o for o in task.options if all(states.get((o, c)) == {"support"} for c in task.criteria)]
     if len(complete) == 1 and len(ruled_out) == len(task.options) - 1:
-        contributing = {e.agent_id for e in accepted}
+        # Credit a new source relation once, even when multiple children
+        # cite it, vary the quote, or use a different ID for identical
+        # source text. Otherwise a single child could establish the entire
+        # decision and a second child merely echo it to fake decomposition.
+        sources = {source.id: source.text for source in task.sources}
+        first_contributor: dict[tuple[str, str, str, str], str] = {}
+        for e in accepted:
+            claim = e.claim
+            key = (claim.option, claim.criterion, claim.stance, sources[claim.source_id])
+            first_contributor.setdefault(key, e.agent_id)
+        contributing = set(first_contributor.values())
         if len(contributing) < 2:
             return MotherDecision("abstained", None, "insufficient_child_evidence", refs, gaps)
         return MotherDecision("decided", complete[0], "unique_verified_option", refs, gaps)

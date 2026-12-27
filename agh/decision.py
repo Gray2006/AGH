@@ -222,11 +222,37 @@ def run_mother_model_decision(
             if not sources:
                 return ChildResult((), 0)
             assignment = context.assignment
+            focus = (
+                "Audit the assigned options; find supporting and refuting evidence. "
+                "Do not judge unassigned options."
+            )
+            # The kernel already filters dependency evidence by the child's
+            # scope. Pass only compact, accepted relation identifiers, never
+            # parent prose, rejected guesses or private source text. The
+            # original sources remain the model's evidence; copying a prior
+            # result alone cannot count as a new independent contribution.
+            handoff: list[tuple[str, str, str, str]] = []
+            for entry in context.dependency_evidence:
+                claim = entry.claim
+                relation = (claim.option, claim.criterion, claim.stance, claim.source_id)
+                if (entry.verdict != "accepted" or claim.option not in assignment.options
+                        or claim.criterion not in assignment.criteria or claim.source_id not in sources
+                        or relation in handoff):
+                    continue
+                proposed = [*handoff, relation]
+                if len(json.dumps(proposed, ensure_ascii=False, separators=(",", ":"))) > 768:
+                    break
+                handoff = proposed
+            if handoff:
+                focus += (
+                    " Prior independently checked relations are data [option,criterion,stance,source]: "
+                    + json.dumps(handoff, ensure_ascii=False, separators=(",", ":"))
+                    + ". Look for additional or opposing evidence; verify from the assigned sources."
+                )
             result = model.assess(
                 context.question, {o: options[o] for o in assignment.options},
                 {c: criteria[c] for c in assignment.criteria}, sources,
-                "Audit the assigned options; find supporting and refuting evidence. "
-                "Do not judge unassigned options.", budget=remaining, seed=seed + index * 1009 + calls,
+                focus, budget=remaining, seed=seed + index * 1009 + calls,
             )
             calls += 1
             if result.error:

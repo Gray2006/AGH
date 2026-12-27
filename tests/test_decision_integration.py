@@ -151,3 +151,47 @@ def test_economy_ends_when_rejected_hypothesis_cannot_change_verified_decision()
     assert result.status == "decided" and result.option_id == "a"
     assert len(result.attempts) == 2
     assert result.attempts[1].rejected_digests
+
+
+def test_model_dag_handoff_contains_only_scoped_independently_accepted_relations():
+    from agh.decision_mother import ChildAssignment, MotherPlan
+
+    problem = DecisionProblem("Choose a converter", (("a", "Converter A"), ("b", "Converter B")),
+                              (("c", "passes test"),),
+                              (("s1", "A passed"), ("s2", "B failed"), ("s3", "A failed later")))
+
+    class Backend:
+        def __init__(self, outputs):
+            self.outputs = outputs
+            self.prompts = []
+
+        def count_prompt(self, prompt):
+            self.prompts.append(prompt)
+            return 60
+
+        def complete_decision(self, prompt, *, schema, max_output_tokens, seed):
+            return ModelReply(json.dumps(self.outputs.pop(0)), 60, 10)
+
+    w1 = Backend([{"a:c": {"support": "s1", "refute": "s2"},
+                   "b:c": {"support": "none", "refute": "s2"}}])
+    w2 = Backend([{"a:c": {"support": "none", "refute": "s3"}}])
+
+    report = run_mother_model_decision(
+        problem, {"w1": DecisionModel(w1, mode="slots"), "w2": DecisionModel(w2, mode="slots")},
+        lambda o, c, v, s, q: (o, c, v, s) in {
+            ("a", "c", "support", "s1"), ("b", "c", "refute", "s2"), ("a", "c", "refute", "s3"),
+        },
+        planner=lambda *_: MotherPlan((
+            ChildAssignment("first", "w1", ("a", "b"), ("c",), ("s1", "s2")),
+            ChildAssignment("second", "w2", ("a",), ("c",), ("s1", "s3"), ("first",)),
+        ), 0),
+        config=MotherConfig(max_tokens=500),
+        agent_source_ids={"w1": ("s1", "s2"), "w2": ("s1", "s3")},
+    )
+    assert report.decision.status == "abstained"
+    assert report.decision.conflicts == (("a", "c"),)
+    assert report.spent_tokens == 140
+    assert "Prior independently checked" not in w1.prompts[0]
+    assert '[["a","c","support","s1"]]' in w2.prompts[0]
+    assert "s2" not in w2.prompts[0] and "B failed" not in w2.prompts[0]
+    assert verify_mother_report(problem.mother_task(), report)
