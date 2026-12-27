@@ -135,6 +135,40 @@ SQLite 临时库、Git 临时仓库和标准库 HTTP 解析探针捕获原始 st
 第二组另有真实模型运行入口，用同一实际记录验证器与原五臂对照。
 **无模型路径 0 Token，不意味着一般语义 verifier 也无成本。**
 
+### 可复用类型化记录 verifier（非题库专用）
+
+`agh.decision_records.TypedRecordVerifier` 可直接接入 `run_verified_tool_decision` 或严格模型闭合路线。
+主机可信采集器提供每项 JSON 记录的选项 ID、准确 UTF-8 SHA-256（`RecordBinding`），并用
+`RecordPredicate` 定义每个硬条件：最多 8 层对象字段、有限数值比较或严格类型相等/不等。
+JSON 重复字段、非有限值、摘要不符、类型错误、非完整引用返回未知；合法记录未测该字段表示缺失，
+数值以 Decimal 比较，不混淆布尔、字符串和数值。模型无法通过提供 JSON 或自行计算哈希获得可信采集授权。
+独立来源的相反实测保留冲突，不靠投票抹掉。全程无内建模型调用，不执行记录中的任何内容。
+新回归运行 ZIP、CSV 解析、时区换算、LZMA 四种真实标准库操作；每种三类情景（可判、缺失、冲突），
+两个路线共 24 个实际操作驱动的集成断言（缺失/冲突为测试中对测量记录的合成注入，并非现场故障）。
+另覆盖错误类型、摘要、精确数值、错误谓词及无效 Unicode 等。
+这些是独立的新机制回归，而非重新评估自然语言留出或宣称通用模型准确率。初始 LZMA 回归阈值不符
+本机实测，测试修正为同一输入压缩和原样存储的明确性能条件；未把该回归当作冻结留出结果。
+
+接入示意：下列字节来自可信主机采集，而不是生成模型。
+
+```python
+import hashlib
+from agh.decision import DecisionProblem
+from agh.decision_records import RecordBinding, RecordPredicate, TypedRecordVerifier
+from agh.decision_tools import run_verified_tool_decision
+
+sources = (("capture1", '{"passed":true}'), ("capture2", '{"passed":false}'))
+problem = DecisionProblem("选择通过检查的方案", (("a", "方案 A"), ("b", "方案 B")),
+                          (("check", "检查通过"),), sources)
+# 示例在主机刚采集时绑定；实际部署也要验证采集者与运行来源。
+bindings = {ref: RecordBinding(option, hashlib.sha256(text.encode("utf-8")).hexdigest())
+            for (ref, text), option in zip(sources, ("a", "b"), strict=True)}
+verifier = TypedRecordVerifier(problem, bindings, {"check": RecordPredicate(("passed",), "eq", True)})
+result = run_verified_tool_decision(problem, verifier, route="mother")
+print(result.option_id)  # a。无人工汇总，无模型调用
+```
+
+
 新增两个可选低层适配器：
 - `agh.decision_planner.ModelMotherPlanner`：真实模型可提议 DAG 规划，受来源许可/任务 ID/独立
   scope/依赖/Token 门禁约束；可选确定性回退并保留已消耗的规划 Token。默认仍采用零 Token 自动拆解。
