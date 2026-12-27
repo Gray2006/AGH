@@ -190,9 +190,9 @@ class SettlementMessage(_Wire):
 class BudgetVector(_Wire):
     """D7：预算不是单一数值。"""
 
-    compute_units: float = Field(default=0.0, ge=0.0)
+    compute_units: float = Field(default=0.0, ge=0.0, allow_inf_nan=False)
     wall_ms: int = Field(default=0, ge=0)
-    usd: float = Field(default=0.0, ge=0.0)
+    usd: float = Field(default=0.0, ge=0.0, allow_inf_nan=False)
 
     def __add__(self, other: BudgetVector) -> BudgetVector:
         return BudgetVector(

@@ -112,8 +112,10 @@ def terms(text: str, *, min_len: int = 2) -> list[str]:
     if not _HAS_JIEBA or not text:
         return []
     out: list[str] = []
+    seen: set[str] = set()
     for whole in _EN_COMPOUND.findall(text):
-        if whole not in out:
+        if whole not in seen:
+            seen.add(whole)
             out.append(whole)
     compounds = [t for t in out if _EN_COMPOUND.fullmatch(t)]
     for word, flag in _pseg.cut(text):
@@ -122,19 +124,11 @@ def terms(text: str, *, min_len: int = 2) -> list[str]:
             continue
         if not (flag in NOUN_TAGS or flag.startswith("n")):
             continue
-        # 已被合并进英文复合词的单个单词，不要再单独出现
+        # Maintain the existing compound filtering rule and output order.
         if any(w != t and w in t for t in compounds):
             continue
-        if w not in out:
-            out.append(w)
-    return out
-    for word, flag in _pseg.cut(text):
-        w = word.strip()
-        if len(w) < min_len or w in STOP_TERMS:
-            continue
-        if not (flag in NOUN_TAGS or flag.startswith("n")):
-            continue
-        if w not in out:
+        if w not in seen:
+            seen.add(w)
             out.append(w)
     return out
 

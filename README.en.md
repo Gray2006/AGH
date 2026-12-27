@@ -8,6 +8,8 @@
 
 > **On version numbers**: the newest release on PyPI is **3.8.0**. Neither 4.x nor 5.x has been published — the repo version is two majors ahead of what is actually shipped. CHANGELOG has been collapsed from 159 entries to 6 phase records, and the rule is now "bump only on a substantive breakthrough". `tests/test_version_hygiene.py` freezes the current gap so it can exist but cannot widen.
 
+> Core reliability: budget idempotency, streaming audit verification, defensive MCP handling and bounded retrieval tokenization cache. See the [optimization report (Chinese)](docs/reliability-optimization.md).
+
 ```
 Material (full, not sharded)
   │
@@ -32,7 +34,7 @@ Hash-chained events + budget ledger + pure-function arbitration + bit-exact L1 r
 ## 30-second tour
 
 ```bash
-pip install agh-gestalt          # PyPI has 2.1.0
+pip install agh-gestalt          # install the published version
 pip install git+https://github.com/Gray2006/AGH   # latest from source
 agh quickstart
 ```

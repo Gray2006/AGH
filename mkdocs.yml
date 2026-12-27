@@ -18,6 +18,7 @@ nav:
   - Integration guide (EN): import-guide.en.md
   - 发布: release.md
   - 安全边界: security.md
+  - 核心可靠性与性能: reliability-optimization.md
   - M0 实现: M0-implementation.md
   - NATS 验证: verification-nats.md
   - 引用核验: verification-references.md

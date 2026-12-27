@@ -15,6 +15,8 @@
 > 规则改为「只在有实质突破时升版本」。这个差距由
 > `tests/test_version_hygiene.py` 冻结（允许存在，不许扩大）。
 
+> 核心可靠性优化：预算幂等、审计日志流式校验、MCP 容错与知识库分词缓存。详见[修复与实测报告](docs/reliability-optimization.md)。
+
 ```
 材料（全量，不分片）
   │
@@ -38,7 +40,7 @@ reframe ── 冲突与缺口写回下一轮图形指派，并补一格专盯�
 ## 30 秒上手
 
 ```bash
-pip install agh-gestalt          # PyPI 上是 2.1.0
+pip install agh-gestalt          # 安装 PyPI 已发布版本
 pip install git+https://github.com/Gray2006/AGH   # 要最新版用这个
 agh quickstart
 ```

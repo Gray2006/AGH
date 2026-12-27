@@ -11,7 +11,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-from .eventlog import EventLog
+from .eventlog import iter_verified_entries
 
 
 @dataclass(frozen=True)
@@ -52,21 +52,22 @@ def compute_stats(log_path: str | Path, *, granularity: str = "hour") -> AuditSt
     if granularity not in ("hour", "day"):
         raise ValueError(f"granularity 只能是 hour 或 day，收到 {granularity!r}")
     path = Path(log_path)
-    log = EventLog(path)
-    log.verify()
-    # EventLog 构造时已全量读入并校验；再 stream 一遍等于读两遍，这里直接用 entries
-    entries = log.entries
+    # Aggregate while verifying each entry. Never materialize raw prompts,
+    # responses or a second copy of the complete audit log in memory.
+    entries = iter_verified_entries(path)
 
     models: dict[str, dict[str, int]] = defaultdict(lambda: {"calls": 0, "tokens": 0})
     hours: Counter[str] = Counter()
     total_tokens = 0
     calls = 0
     flags = 0
-    stamps: list[int] = []
+    first: int | None = None
+    last: int | None = None
 
     for entry in entries:
         if entry.ts:
-            stamps.append(entry.ts)
+            first = entry.ts if first is None else min(first, entry.ts)
+            last = entry.ts if last is None else max(last, entry.ts)
         if entry.type == "llm.flag":
             flags += 1
             continue
@@ -102,8 +103,8 @@ def compute_stats(log_path: str | Path, *, granularity: str = "hour") -> AuditSt
         flags=flags,
         by_model={k: dict(v) for k, v in sorted(models.items())},
         by_hour=dict(sorted(hours.items())),
-        first_ts=_iso(min(stamps)) if stamps else "",
-        last_ts=_iso(max(stamps)) if stamps else "",
+        first_ts=_iso(first) if first is not None else "",
+        last_ts=_iso(last) if last is not None else "",
         notes=notes,
     )
 

@@ -37,7 +37,8 @@ from __future__ import annotations
 
 import json
 import re
-from collections.abc import Sequence
+from collections.abc import Callable, Iterable, Sequence
+from functools import lru_cache
 from pathlib import Path
 
 _TOKEN_SPLIT = re.compile(r"[，。？、；：\s]+")
@@ -183,25 +184,27 @@ def _overlap_score(text: str, question: str) -> int:
     except ImportError:  # pragma: no cover
         return _match_score(text, _keywords(question))
 
-    def _units(s: str) -> tuple[set[str], set[str]]:
-        words: set[str] = set()
-        chars: set[str] = set()
-        for w in _cut(s):
-            w = w.strip()
-            if not w or not all("\u4e00" <= c <= "\u9fff" or c.isalnum() for c in w):
-                continue
-            (words if len(w) >= 2 else chars).add(w)
-        return words, chars
-
-    q_words, q_chars = _units(question)
-    t_words, t_chars = _units(text)
+    q_words, q_chars = _units(question, _cut)
+    t_words, t_chars = _units(text, _cut)
     if not q_words and not q_chars:
         return _match_score(text, _keywords(question))
+    return _score_units((q_words, q_chars), (t_words, t_chars))
 
-    score = 2 * len(q_words & t_words) + len(q_chars & t_chars)
-    if score == 1:
-        return 0  # 单个字的重叠不算命中，太容易误中
-    return score
+
+def _units(s: str, cut: Callable[[str], Iterable[str]]) -> tuple[frozenset[str], frozenset[str]]:
+    words: set[str] = set()
+    chars: set[str] = set()
+    for w in cut(s):
+        w = w.strip()
+        if not w or not all("\u4e00" <= c <= "\u9fff" or c.isalnum() for c in w):
+            continue
+        (words if len(w) >= 2 else chars).add(w)
+    return frozenset(words), frozenset(chars)
+
+
+def _score_units(a, b) -> int:
+    score = 2 * len(a[0] & b[0]) + len(a[1] & b[1])
+    return 0 if score == 1 else score
 
 
 class FileSource:
@@ -223,6 +226,9 @@ class FileSource:
         self._name = name
         self._entries = load_entries(self._path)
         self._synonyms = synonyms
+        # Per-source bounded cache: repeated queries must not tokenize the
+        # same entry again, but neither retain unbounded private material.
+        self._answer_units = lru_cache(maxsize=2048)(_units)
 
     @property
     def name(self) -> str:
@@ -234,6 +240,7 @@ class FileSource:
 
     def reload(self) -> None:
         self._entries = load_entries(self._path)
+        self._answer_units.cache_clear()
 
     def query(self, question: str, *, limit: int = 3) -> tuple[str, ...]:
         """按查询找知识。
@@ -242,24 +249,40 @@ class FileSource:
         这样「缓存写满」能匹配到知识里的「缓冲区已满」——
         这在纯字面匹配下是结构性落空的（实测 6/10 vs 6/10，一个没多）。
         """
+        if type(limit) is not int or limit < 0:
+            raise ValueError("limit 必须是非负整数")
+        if not limit:
+            return ()
         variants: tuple[str, ...] = (question,)
         expand = getattr(self._synonyms, "expand", None)
         if callable(expand):
             expanded = expand(question)
             if expanded:
                 variants = tuple(expanded)
+        try:
+            import jieba
 
+            cut = jieba.cut
+        except ImportError:  # pragma: no cover
+            cut = None
+        # Precompute query keywords and segmentation once per variant.
+        queries = [(_keywords(v), _units(v, cut) if cut and v else None, bool(v)) for v in variants]
         scored = []
         for i, e in enumerate(self._entries):
             best = 0
-            for v in variants:
-                keys = _keywords(v)
-                s = _overlap_score(e.answer, v) + (_match_score(e.answer, keys) if keys else 0)
-                if s > best:
-                    best = s
+            for keys, q_units, nonempty in queries:
+                literal = _match_score(e.answer, keys) if keys else 0
+                if not nonempty:
+                    overlap = 0
+                elif q_units is None or not any(q_units):
+                    overlap = literal
+                else:
+                    assert cut is not None
+                    overlap = _score_units(q_units, self._answer_units(e.answer, cut))
+                best = max(best, overlap + literal)
             if best > 0:
                 scored.append((best, i, e))
-        # 分数降序，同分按原序（保持知识库里的先后）
+        # Exactly the original deterministic ranking, including ties.
         scored.sort(key=lambda x: (-x[0], x[1]))
         return tuple(e.answer for _, _, e in scored[:limit])
 

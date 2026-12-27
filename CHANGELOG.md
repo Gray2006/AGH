@@ -38,6 +38,8 @@
 
 **主题：双向集成。AGH 能调 17 家模型，主流 AI 软件也能调 AGH。**
 
+2026-12-27 纠错与性能：修复预算/结算幂等、并发日志写入、MCP 异常处理与知识库重复分词；审计统计改为流式校验。保持 5.14.0，不新增版本。详见 [优化报告](docs/reliability-optimization.md)。
+
 在此之前只有单向：`providers.py` 让 AGH 调模型，但没有任何入口让 Claude Desktop /
 Cursor 这类软件调 AGH。所谓「兼容主流 AI 软件」当时并不成立。
 
