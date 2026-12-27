@@ -159,7 +159,9 @@ class CachedCaseBackend:
         return result
 
 
-def run_case(case, backend, model_id, *, budget=2400, output_cap=192, seed=17, mode="slots"):
+def run_case(
+    case, backend, model_id, *, budget=2400, output_cap=192, seed=17, mode="slots", relation_verifier=None,
+):
     from scripts.evaluate_decision6 import verify_relation
 
     from agh.decision import DecisionProblem, run_mother_model_decision, run_single_model_decision
@@ -173,8 +175,10 @@ def run_case(case, backend, model_id, *, budget=2400, output_cap=192, seed=17, m
         tuple((x["source_ref"], x["text"]) for x in case["sources"]),
     )
 
+    trusted_verify = relation_verifier or verify_relation
+
     def verify(o, c, v, s, q):
-        return verify_relation(case, o, c, v, s, q)
+        return trusted_verify(case, o, c, v, s, q)
 
     sources = dict(problem.sources)
     shared = CachedCaseBackend(backend)

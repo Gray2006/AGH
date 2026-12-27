@@ -22,6 +22,7 @@ from .decision_mother import (
     MotherConfig,
     MotherControl,
     MotherPlan,
+    MotherPlanner,
     MotherReport,
     MotherSource,
     MotherTask,
@@ -193,6 +194,7 @@ def run_mother_model_decision(
     problem: DecisionProblem, models: Mapping[str, DecisionModel], verifier: RelationVerifier, *,
     config: MotherConfig | None = None, control: MotherControl | None = None,
     agent_source_ids: Mapping[str, Sequence[str]] | None = None, log: EventLog | None = None,
+    planner: MotherPlanner | None = None,
     seed: int = 17,
 ) -> MotherReport:
     """Mother assigns distinct child adapters option subproblems and decides.
@@ -242,6 +244,8 @@ def run_mother_model_decision(
 
     adapters = {k: make_worker(v, i) for i, (k, v) in enumerate(sorted(models.items()))}
     return run_mother(
-        problem.mother_task(), lambda task, workers, budget: _planner(task, workers, budget, permissions),
+        problem.mother_task(), planner if planner is not None else (
+            lambda task, workers, budget: _planner(task, workers, budget, permissions)
+        ),
         adapters, verify, config=config, control=control, agent_source_ids=permissions, log=log,
     )
