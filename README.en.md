@@ -1,6 +1,6 @@
 <div align="center">
 
-# <img src="assets/brand/project-icon.png" width="40" height="40" alt="" /> AGH
+# <img src="assets/brand/project-icon.png" width="24" height="24" alt="" /> AGH
 
 **Open-source framework for multi-perspective reasoning, agent collaboration, and verifiable decisions.**
 
