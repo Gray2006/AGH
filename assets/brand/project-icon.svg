@@ -6,8 +6,8 @@
 <radialGradient id="hub"><stop offset="0" stop-color="#213D40" /><stop offset="1" stop-color="#0D252B" /></radialGradient>
 <linearGradient id="gold" x1="0%" y1="0%" x2="100%" y2="100%"><stop offset="0" stop-color="#FFF0C5" /><stop offset=".35" stop-color="#F0C77B" /><stop offset=".64" stop-color="#D5AA63" /><stop offset="1" stop-color="#A67B43" /></linearGradient>
 <radialGradient id="halo"><stop offset="0" stop-color="#E6B369" stop-opacity=".24" /><stop offset="1" stop-color="#E6B369" stop-opacity="0" /></radialGradient>
-</defs>
-<path d="M256.00,145.00L256.00,176.00" fill="none" stroke="#071B22" stroke-width="11" stroke-linecap="round" stroke-linejoin="round" />
+<radialGradient id="tileBackground" cx=".5" cy=".46" r=".73"><stop offset="0" stop-color="#16383E" /><stop offset="1" stop-color="#091E25" /></radialGradient></defs>
+<rect x="47.775999999999996" y="35.775999999999996" width="416.448" height="416.448" rx="77.75999999999999" fill="url(#tileBackground)" stroke="#4E8B8C" stroke-width="6.912" /><g transform="translate(256.0 244.0) scale(0.88) translate(-256.0 -244.0)"><path d="M256.00,145.00L256.00,176.00" fill="none" stroke="#071B22" stroke-width="11" stroke-linecap="round" stroke-linejoin="round" />
 <path d="M256.00,145.00L256.00,176.00" fill="none" stroke="#a1d7ce" stroke-width="7.2" stroke-linecap="round" stroke-linejoin="round" />
 <path d="M256.00,145.00L256.00,176.00" fill="none" stroke="#B9EEE0" stroke-width="0.75" stroke-linecap="round" stroke-linejoin="round" opacity=".65" />
 <polygon points="300.17,70.50 300.17,121.50 256.00,147.00 211.83,121.50 211.83,70.50 256.00,45.00" fill="#0B242B" stroke="#071A20" stroke-width="7" stroke-linejoin="round" />
@@ -59,4 +59,4 @@
 <polygon points="305.62,323.09 299.25,323.09 299.25,316.73 305.62,316.73" fill="#ffe09c" stroke="none" stroke-width="1" stroke-linejoin="round" />
 <polygon points="212.75,323.09 206.38,323.09 206.38,316.73 212.75,316.73" fill="#ffe09c" stroke="none" stroke-width="1" stroke-linejoin="round" />
 <polygon points="184.05,234.77 177.68,234.77 177.68,228.41 184.05,228.41" fill="#ffe09c" stroke="none" stroke-width="1" stroke-linejoin="round" />
-</svg>
+</g></svg>
