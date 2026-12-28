@@ -1,8 +1,23 @@
+<div align="center">
+
+<img src="assets/brand/agh-hive-motion.gif" alt="AGH Gestalt Hive · Evidence Decision Core" width="180" height="180" />
+
+<sub>Multi-perspective · Verifiable · Autonomous decisions · [Refined SVG mark](assets/brand/agh-hive.svg)</sub>
+
+</div>
+
 # AGH
 
 [English](README.en.md) · [简体中文](README.md) · [PyPI](https://pypi.org/project/agh-gestalt/) · MIT
 
-**Agent Gestalt Hierarchy** — a gestalt hive thought chain. One act of whole-understanding is split into several constrained-perspective readings, merged by *conflict* and *non-closure* rather than by union, and the unclosed parts are written back into the next round. The governance layer (signatures, ledger, hash chain, bit-exact replay) is the evidence base underneath: after a run you can show what each cell saw, what the mother merged, and why the conclusion was drawn.
+**AGH (Agent Gestalt Hierarchy) is an open-source Python framework for multi-perspective understanding, agent collaboration, and verifiable decisions.**
+
+A gestalt hive reads the same problem from independent perspectives such as proximity, similarity, continuity, closure, and figure/ground. Its coordinator combines their findings, identifies conflicts and gaps, and revisits unresolved parts instead of blindly voting.
+
+- **Multi-perspective understanding and collaboration**: independent views offer complementary evidence and dissent, laying the foundation for single-agent multi-view and multi-agent workflows.
+- **Evidence-driven decisions**: contracts, structural checks and traceable sources constrain aggregation, preserving uncertainty and counterexamples.
+- **Auditable governance**: signed provenance, preauthorized budgets, hash-chained event logs, replay and risk-tiered controls record the basis and cost of decisions.
+- **Extensible integration**: Python SDK, CLI, MCP and model adapters let external applications use AGH and let AGH call models.
 
 > Status: v5.16.0 (development candidate). The chain and the rule-based cells (zero tokens) are implemented and tested; an exploratory real-model pilot is available, but **general quality gains remain unproven**. Numbers and method: [docs/gestalt-hive.md](docs/gestalt-hive.md). Evidence and negative results: [docs/what-it-proves.md](docs/what-it-proves.md).
 
