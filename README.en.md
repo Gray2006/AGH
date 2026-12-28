@@ -1,4 +1,4 @@
-# AGH
+# <img src="assets/brand/project-icon.png" width="32" height="32" alt="" /> AGH
 
 [English](README.en.md) · [简体中文](README.md) · [PyPI](https://pypi.org/project/agh-gestalt/) · MIT
 
