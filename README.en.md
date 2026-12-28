@@ -2,7 +2,7 @@
 
 <img src="assets/brand/agh-hive-motion.gif" alt="AGH Gestalt Hive · Evidence Decision Core" width="180" height="180" />
 
-<sub>Multi-perspective · Verifiable · Autonomous decisions · [Static SVG mark](assets/brand/agh-hive.svg)</sub>
+<sub>Multi-perspective · Verifiable · Autonomous decisions · [Refined SVG mark](assets/brand/agh-hive.svg)</sub>
 
 </div>
 
@@ -10,11 +10,17 @@
 
 [English](README.en.md) · [简体中文](README.md) · [PyPI](https://pypi.org/project/agh-gestalt/) · MIT
 
-**Agent Gestalt Hierarchy** — a gestalt hive thought chain. One act of whole-understanding is split into several constrained-perspective readings, merged by *conflict* and *non-closure* rather than by union, and the unclosed parts are written back into the next round. The governance layer (signatures, ledger, hash chain, bit-exact replay) is the evidence base underneath: after a run you can show what each cell saw, what the mother merged, and why the conclusion was drawn.
+**AGH (Agent Gestalt Hierarchy) is an open-source Python framework for multi-perspective understanding, agent collaboration, and verifiable decisions.**
 
-> Status: v5.14.0. The chain and the rule-based cells (zero tokens) are implemented and tested; **the gain on real models has not been measured yet**. Numbers and method: [docs/gestalt-hive.md](docs/gestalt-hive.md). Evidence and negative results: [docs/what-it-proves.md](docs/what-it-proves.md).
+A gestalt hive reads the same problem from independent perspectives such as proximity, similarity, continuity, closure, and figure/ground. Its coordinator combines their findings, identifies conflicts and gaps, and revisits unresolved parts instead of blindly voting.
 
-> **On version numbers**: the newest release on PyPI is **3.8.0**. Neither 4.x nor 5.x has been published — the repo version is two majors ahead of what is actually shipped. CHANGELOG has been collapsed from 159 entries to 6 phase records, and the rule is now "bump only on a substantive breakthrough". `tests/test_version_hygiene.py` freezes the current gap so it can exist but cannot widen.
+- **Multi-perspective understanding and collaboration**: independent views offer complementary evidence and dissent, laying the foundation for single-agent multi-view and multi-agent workflows.
+- **Evidence-driven decisions**: contracts, structural checks and traceable sources constrain aggregation, preserving uncertainty and counterexamples.
+- **Auditable governance**: signed provenance, preauthorized budgets, hash-chained event logs, replay and risk-tiered controls record the basis and cost of decisions.
+- **Extensible integration**: Python SDK, CLI, MCP and model adapters let external applications use AGH and let AGH call models.
+
+> **Current published version:** [PyPI 5.14.0](https://pypi.org/project/agh-gestalt/5.14.0/). AGH remains an experimental research architecture: rule-based cells and governance are implemented, but general quality gains from multi-perspective reasoning and real models remain unproven. The 6.0 direction is under development and requires independent validation.
+> [Architecture and experiments](docs/gestalt-hive.md) · [Evidence and limitations](docs/what-it-proves.md).
 
 ```
 Material (full, not sharded)
@@ -40,7 +46,7 @@ Hash-chained events + budget ledger + pure-function arbitration + bit-exact L1 r
 ## 30-second tour
 
 ```bash
-pip install agh-gestalt          # PyPI has 2.1.0
+pip install agh-gestalt          # Install the published PyPI release
 pip install git+https://github.com/Gray2006/AGH   # latest from source
 agh quickstart
 ```

@@ -2,7 +2,7 @@
 
 <img src="assets/brand/agh-hive-motion.gif" alt="AGH 格式塔蜂巢 · 证据决策核" width="180" height="180" />
 
-<sub>多视角 · 可验证 · 自主决策 · [静态 SVG 标志](assets/brand/agh-hive.svg)</sub>
+<sub>多视角 · 可验证 · 自主决策 · [精炼 SVG 标志](assets/brand/agh-hive.svg)</sub>
 
 </div>
 
@@ -10,18 +10,17 @@
 
 [English](README.en.md) · [简体中文](README.md) · [PyPI](https://pypi.org/project/agh-gestalt/) · MIT
 
-**Agent Gestalt Hierarchy**：格式塔蜂巢思维链路。一次整体理解拆成多次受限视角的读法，
-按「冲突」与「未闭合」合并，没闭合的部分写回下一轮。治理层（签名、账本、哈希链、逐位重放）
-是这条链路的证据底座：跑完能证明每一格看见了什么、母体拿什么合、结论为什么这么下。
+**AGH（Agent Gestalt Hierarchy）是面向多视角理解、多智能体协同与可验证决策的开源 Python 框架。**
 
-> 状态：v5.14.0。链路与规则格子（零 token）已实现并测通；**真模型上的收益还没测**。
-> 数字与方法见 [docs/gestalt-hive.md](docs/gestalt-hive.md)，证据与负面结果见
-> [docs/what-it-proves.md](docs/what-it-proves.md)。
+把同一问题交给相互独立的视角：邻近、相似、连续、闭合与图形/背景等格式塔读法。母体汇总各视角的信息，识别冲突与缺口，再针对未解决部分展开下一轮，而不是盲目投票。
 
-> **版本号说明**：PyPI 上最新发布的是 **3.8.0**。4.x 和 5.x 都还没发布——
-> 仓库版本号领先实际交付两个大版本。CHANGELOG 已从 159 条合并为 6 条阶段记录，
-> 规则改为「只在有实质突破时升版本」。这个差距由
-> `tests/test_version_hygiene.py` 冻结（允许存在，不许扩大）。
+- **多视角理解与任务协同**：让独立视角提供互补的证据与异议，为单智能体多视角和多智能体分工提供基础。
+- **证据驱动的判断**：围绕契约、结构校验和可核对的出处进行聚合，保留不确定性与反例。
+- **可审计治理**：签名出处、预算预授权、哈希链日志、事件重放与风险分级，追踪每一步决策的依据与成本。
+- **可扩展接入**：提供 Python SDK、CLI、MCP 与模型适配器，支持外部系统调用 AGH，也支持 AGH 调用模型。
+
+> **当前发布版本：** [PyPI 5.14.0](https://pypi.org/project/agh-gestalt/5.14.0/)。AGH 仍是实验性研究架构，规则格子和治理能力已实现；多视角与真实模型的一般质量收益尚未证实。正在开发的 6.0 方向以独立验收为准。
+> 详见 [架构与实验](docs/gestalt-hive.md) · [证据与限制](docs/what-it-proves.md)。
 
 ```
 材料（全量，不分片）
@@ -46,7 +45,7 @@ reframe ── 冲突与缺口写回下一轮图形指派，并补一格专盯�
 ## 30 秒上手
 
 ```bash
-pip install agh-gestalt          # PyPI 上是 2.1.0
+pip install agh-gestalt          # 安装 PyPI 正式版
 pip install git+https://github.com/Gray2006/AGH   # 要最新版用这个
 agh quickstart
 ```
