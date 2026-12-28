@@ -1,10 +1,26 @@
-# <img src="assets/brand/project-icon.png" width="32" height="32" alt="" /> AGH
+<div align="center">
 
-[English](README.en.md) · [简体中文](README.md) · [PyPI](https://pypi.org/project/agh-gestalt/) · MIT
+# <img src="assets/brand/project-icon.png" width="40" height="40" alt="" /> AGH
 
-**AGH (Agent Gestalt Hierarchy) is an open-source Python framework for multi-perspective understanding, agent collaboration, and verifiable decisions.**
+**Open-source framework for multi-perspective reasoning, agent collaboration, and verifiable decisions.**
+
+一个面向多视角理解、多智能体协同与可验证决策的开源 Python 框架。
+
+<sub>Agent Gestalt Hierarchy · Think in perspectives. Decide with evidence.</sub>
+
+[![Evidence Hive](assets/brand/agh-badge.svg)](docs/gestalt-hive.md)
+[![PyPI](https://img.shields.io/pypi/v/agh-gestalt)](https://pypi.org/project/agh-gestalt/)
+[![CI](https://github.com/Gray2006/AGH/actions/workflows/test.yml/badge.svg?branch=main)](https://github.com/Gray2006/AGH/actions/workflows/test.yml)
+[![Python 3.11+](https://img.shields.io/badge/Python-3.11%2B-3776AB)](pyproject.toml)
+[![MIT License](https://img.shields.io/badge/License-MIT-16856A)](LICENSE)
+
+[Core capabilities](#core-capabilities) · [Quick start](#quick-start) · [Architecture](docs/gestalt-hive.md) · [Evidence and limitations](docs/what-it-proves.md) · [Changelog](CHANGELOG.md) · [简体中文](README.md)
+
+</div>
 
 A gestalt hive reads the same problem from independent perspectives such as proximity, similarity, continuity, closure, and figure/ground. Its coordinator combines their findings, identifies conflicts and gaps, and revisits unresolved parts instead of blindly voting.
+
+## Core capabilities
 
 - **Multi-perspective understanding and collaboration**: independent views offer complementary evidence and dissent, laying the foundation for single-agent multi-view and multi-agent workflows.
 - **Evidence-driven decisions**: contracts, structural checks and traceable sources constrain aggregation, preserving uncertainty and counterexamples.

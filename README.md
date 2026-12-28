@@ -1,10 +1,26 @@
-# <img src="assets/brand/project-icon.png" width="32" height="32" alt="" /> AGH
+<div align="center">
 
-[English](README.en.md) · [简体中文](README.md) · [PyPI](https://pypi.org/project/agh-gestalt/) · MIT
+# <img src="assets/brand/project-icon.png" width="40" height="40" alt="" /> AGH
 
-**AGH（Agent Gestalt Hierarchy）是面向多视角理解、多智能体协同与可验证决策的开源 Python 框架。**
+**让 AI 从多视角理解问题、协作推理，并作出可验证的证据决策。**
+
+Agent Gestalt Hierarchy · An open-source Python framework for multi-perspective reasoning, agent collaboration, and verifiable decisions.
+
+<sub>Agent Gestalt Hierarchy · Think in perspectives. Decide with evidence.</sub>
+
+[![Evidence Hive](assets/brand/agh-badge.svg)](docs/gestalt-hive.md)
+[![PyPI](https://img.shields.io/pypi/v/agh-gestalt)](https://pypi.org/project/agh-gestalt/)
+[![CI](https://github.com/Gray2006/AGH/actions/workflows/test.yml/badge.svg?branch=main)](https://github.com/Gray2006/AGH/actions/workflows/test.yml)
+[![Python 3.11+](https://img.shields.io/badge/Python-3.11%2B-3776AB)](pyproject.toml)
+[![MIT License](https://img.shields.io/badge/License-MIT-16856A)](LICENSE)
+
+[核心能力](#核心能力) · [快速开始](#快速开始) · [架构与实验](docs/gestalt-hive.md) · [接入指南](#两个方向的集成) · [证据与限制](docs/what-it-proves.md) · [更新记录](CHANGELOG.md) · [English](README.en.md)
+
+</div>
 
 把同一问题交给相互独立的视角：邻近、相似、连续、闭合与图形/背景等格式塔读法。母体汇总各视角的信息，识别冲突与缺口，再针对未解决部分展开下一轮，而不是盲目投票。
+
+## 核心能力
 
 - **多视角理解与任务协同**：让独立视角提供互补的证据与异议，为单智能体多视角和多智能体分工提供基础。
 - **证据驱动的判断**：围绕契约、结构校验和可核对的出处进行聚合，保留不确定性与反例。
