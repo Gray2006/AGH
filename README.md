@@ -1,11 +1,3 @@
-<div align="center">
-
-<img src="assets/brand/agh-hive-motion.gif" alt="AGH 格式塔蜂巢 · 证据决策核" width="180" height="180" />
-
-<sub>多视角 · 可验证 · 自主决策</sub>
-
-</div>
-
 # AGH
 
 [English](README.en.md) · [简体中文](README.md) · [PyPI](https://pypi.org/project/agh-gestalt/) · MIT
