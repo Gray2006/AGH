@@ -201,3 +201,17 @@ independent durable storage. The receipt is an integrity aid, not attestation
 of model execution, proof of correct answers or recovery of unavailable bytes.
 This does not modify either frozen corpus or execution driver, and it makes
 zero model calls.
+
+### Multi-option, multi-criterion executable calibration
+
+`tests/test_decision_multicriteria_tools.py` executes four isolated SQLite
+transaction profiles (foreign keys on/off × explicit transaction/autocommit).
+Three independently measured requirements are orphan rejection, valid
+insertion, and rollback restoration. With all four actual observations, each
+route chooses only the strict explicit-transaction profile (96 host probes,
+zero model tokens). A controlled missing field and a second real measurement
+assigned to the same option test missing/conflicting evidence; a one-probe
+shortfall tests refusal on incomplete coverage. Both routes decline to choose
+in all three cases. These are eight mechanism regressions on controlled local
+fixtures, not new independent human decisions, general semantic understanding,
+or a real-model quality benchmark.
