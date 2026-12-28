@@ -2,11 +2,11 @@
 
 <img src="assets/brand/agh-hive-motion.gif" alt="AGH Gestalt Hive · Evidence Decision Core" width="180" height="180" />
 
-<sub>Multi-perspective · Verifiable · Autonomous decisions · [Refined SVG mark](assets/brand/agh-hive.svg)</sub>
+<sub>Multi-perspective · Verifiable · Autonomous decisions · [Refined SVG mark](assets/brand/agh-hive.svg) · [Project icon PNG](assets/brand/project-icon.png) · [Social preview](assets/brand/social-preview.png)</sub>
 
 </div>
 
-# AGH
+# <img src="assets/brand/project-icon.png" width="32" height="32" alt="" /> AGH
 
 [English](README.en.md) · [简体中文](README.md) · [PyPI](https://pypi.org/project/agh-gestalt/) · MIT
 
