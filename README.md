@@ -1,6 +1,6 @@
 <div align="center">
 
-# <img src="assets/brand/project-icon.png" width="40" height="40" alt="" /> AGH
+# <img src="assets/brand/project-icon.png" width="24" height="24" alt="" /> AGH
 
 **让 AI 从多视角理解问题、协作推理，并作出可验证的证据决策。**
 
