@@ -14,11 +14,13 @@ Agent Gestalt Hierarchy · An open-source Python framework for multi-perspective
 [![Python 3.11+](https://img.shields.io/badge/Python-3.11%2B-3776AB)](pyproject.toml)
 [![MIT License](https://img.shields.io/badge/License-MIT-16856A)](LICENSE)
 
-[核心能力](#核心能力) · [快速开始](#快速开始) · [架构与实验](docs/gestalt-hive.md) · [接入指南](#两个方向的集成) · [证据与限制](docs/what-it-proves.md) · [更新记录](CHANGELOG.md) · [English](README.en.md)
+[零基础使用指南](docs/beginner-guide.md) · [核心能力](#核心能力) · [快速开始](#快速开始) · [架构与实验](docs/gestalt-hive.md) · [接入指南](#两个方向的集成) · [证据与限制](docs/what-it-proves.md) · [更新记录](CHANGELOG.md) · [English](README.en.md)
 
 </div>
 
 把同一问题交给相互独立的视角：邻近、相似、连续、闭合与图形/背景等格式塔读法。母体汇总各视角的信息，识别冲突与缺口，再针对未解决部分展开下一轮，而不是盲目投票。
+
+> **第一次使用 AGH？** [零基础使用指南](docs/beginner-guide.md) 提供分级目录、免费体验、可视化审计、MCP 和实际 AI 应用接入，不需要自己编程。
 
 ## 核心能力
 
@@ -65,7 +67,7 @@ agh quickstart
 ## 蜂巢链路：几种读法对照
 
 ```bash
-python -m agh hive --case gc-02 --rounds 3     # 看一格一格读了什么、怎么合的
+python -m agh hive --corpus V2 --rounds 3     # 看一格一格读了什么、怎么合的
 python -m agh hive --compare --union           # 蜂巢 vs 纯并集 vs 无视角单读
 python -m agh hive --compare --votes           # 加上多数投票与全票基线
 ```

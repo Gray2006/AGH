@@ -9,6 +9,7 @@ theme:
     - content.code.copy
 nav:
   - 首页: index.md
+  - 零基础使用指南: beginner-guide.md
   - 项目自审: what-it-proves.md
   - 研究记录: research.md
   - Research notes: research.en.md
