@@ -497,3 +497,54 @@ def test_replay_report_hash_commits_case_order_independently_and_exact_scores():
     assert report.receipt_digest == dataclasses.replace(report, cases=report.cases[::-1]).receipt_digest
     changed = dataclasses.replace(report.cases[0], candidate_score=0.8000000000001)
     assert report.receipt_digest != dataclasses.replace(report, cases=(changed, *report.cases[1:])).receipt_digest
+
+
+def test_verified_batch_conflict_is_atomic_and_reports_final_statuses(memory):
+    first = candidate()
+    conflicting = candidate(value="opposed",source_version="new")
+    unrelated = candidate(claim_key="other",source_id="other")
+    stamp = memory.checkpoint()
+    with sqlite3.connect(memory.path) as db:
+        db.execute("""
+            CREATE TRIGGER fail_last BEFORE INSERT ON dm_receipts
+            WHEN (SELECT count(*) FROM dm_receipts)>=2
+            BEGIN SELECT RAISE(ABORT,'injected batch failure'); END
+        """)
+    with pytest.raises(sqlite3.IntegrityError,match="batch failure"):
+        memory.review_verified_batch((first,conflicting,unrelated),reviewer_id="checker",verifier=accept)
+    assert memory.checkpoint(stamp)==stamp
+    assert all(memory.get(c.evidence_id) is None for c in (first,conflicting,unrelated))
+    with sqlite3.connect(memory.path) as db:
+        db.execute("DROP TRIGGER fail_last")
+    results=memory.review_verified_batch((first,conflicting,unrelated),reviewer_id="checker",verifier=accept)
+    assert tuple(r.status for r in results)==("quarantined","quarantined","accepted")
+    assert memory.lookup(first.claim_key)==()
+
+
+def test_verified_batch_no_callback_or_write_on_duplicate(memory):
+    item = candidate()
+    with pytest.raises(ValueError,match="duplicate evidence"):
+        memory.review_verified_batch((item,item),reviewer_id="checker",
+                                     verifier=lambda _:pytest.fail("duplicate touched verifier"))
+    assert memory.checkpoint()==(0,"0"*64)
+
+
+def test_verified_batch_callbacks_outside_lock_and_terminal_revocation(memory):
+    first = candidate()
+    second = candidate(claim_key="other",source_id="other")
+    put(memory, first)
+    calls = []
+
+    def check(item):
+        calls.append(item.evidence_id)
+        if item == second:
+            # A distinct SQLite connection writes while the callback runs,
+            # then the batched write must respect terminal revocation.
+            reopened = DecisionMemory(memory.path)
+            assert reopened.revoke(first.evidence_id,reason="external host withdrawal")
+        return accept(item)
+
+    result=memory.review_verified_batch((first,second),reviewer_id="checker",verifier=check)
+    assert calls==[first.evidence_id,second.evidence_id]
+    assert tuple(r.status for r in result)==("revoked","accepted")
+    assert memory.lookup(first.claim_key)==()

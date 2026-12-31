@@ -122,7 +122,8 @@ def remember_coverage(
     if not current.complete or current != review:
         raise ValueError("coverage changed or could not be independently reproduced")
     sources = dict(problem.sources)
-    receipts = []
+    candidates = []
+    relations = {}
     for record in review.evidence:
         if record.source_ref not in sources:
             raise ValueError("coverage source is not present")
@@ -135,15 +136,18 @@ def remember_coverage(
             producer_id=producer_id,
         )
 
-        def recheck(c, record=record, source=source):
-            value = _verdict(problem, verifier, record.option, record.criterion, record.stance,
-                             record.source_ref, source)
-            return ReviewVerdict(
-                "accept" if value is True else "reject" if value is False else "unresolved",
-                "independent relation re-review", c.evidence_id,
-            )
+        candidates.append(candidate)
+        relations[candidate.evidence_id] = record
 
-        receipts.append(memory.review(candidate, reviewer_id=reviewer_id, verifier=recheck))
-    # A later conflicting receipt can quarantine an earlier receipt. Fetch
-    # current statuses rather than returning stale acceptance snapshots.
-    return tuple(memory.get(receipt.evidence_id) for receipt in receipts)
+    def recheck(c):
+        record = relations[c.evidence_id]
+        value = _verdict(problem, verifier, record.option, record.criterion, record.stance,
+                         record.source_ref, sources[record.source_ref])
+        return ReviewVerdict(
+            "accept" if value is True else "reject" if value is False else "unresolved",
+            "independent relation re-review", c.evidence_id,
+        )
+
+    # No subset of a coverage learning operation can become newly accepted
+    # if a later positive recheck or SQLite write fails.
+    return memory.review_verified_batch(tuple(candidates), reviewer_id=reviewer_id, verifier=recheck)

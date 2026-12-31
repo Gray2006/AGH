@@ -130,3 +130,60 @@ def test_learning_revalidates_negative_relations_before_any_write(tmp_path):
                           producer_id="agent", reviewer_id="reviewer", source_versions={"r1": "1", "r2": "1"})
     assert len(calls) == original.required_probes
     assert memory.lookup("drill:a:restore") == memory.lookup("drill:b:restore") == ()
+
+
+@pytest.mark.parametrize("failed_verdict",[False,None])
+def test_late_positive_recheck_cannot_partially_learn(tmp_path,failed_verdict):
+    from agh.decision_coverage import remember_coverage
+    from agh.decision_memory import DecisionMemory
+
+    original = audit_source_coverage(PROBLEM, verifier)
+    memory = DecisionMemory(tmp_path / "late-recheck.sqlite")
+    checkpoint = memory.checkpoint()
+    calls = 0
+
+    def drift(*args):
+        nonlocal calls
+        calls += 1
+        # The complete independent rescan and first positive recheck pass;
+        # the final positive relation becomes unknown or no longer true.
+        return failed_verdict if calls == original.required_probes+2 else verifier(*args)
+
+    with pytest.raises(ValueError, match="batch relation recheck"):
+        remember_coverage(PROBLEM, original, memory, drift, scope="drill",
+                          producer_id="agent", reviewer_id="checker",
+                          source_versions={"r1":"1","r2":"1"})
+    assert calls == original.required_probes+2
+    assert memory.checkpoint(checkpoint) == checkpoint
+    assert memory.lookup("drill:a:restore") == memory.lookup("drill:b:restore") == ()
+
+
+def test_native_sqlite_second_insert_failure_rolls_back_coverage(tmp_path):
+    import sqlite3
+
+    from agh.decision_coverage import remember_coverage
+    from agh.decision_memory import DecisionMemory
+
+    memory = DecisionMemory(tmp_path / "atomic-coverage.sqlite")
+    original = audit_source_coverage(PROBLEM, verifier)
+    checkpoint = memory.checkpoint()
+    with sqlite3.connect(memory.path) as db:
+        db.execute("""
+            CREATE TRIGGER fail_second BEFORE INSERT ON dm_receipts
+            WHEN (SELECT count(*) FROM dm_receipts)>=1
+            BEGIN SELECT RAISE(ABORT,'injected second-insert failure'); END
+        """)
+    with pytest.raises(sqlite3.IntegrityError, match="second-insert"):
+        remember_coverage(PROBLEM, original, memory, verifier, scope="drill",
+                          producer_id="agent", reviewer_id="checker",
+                          source_versions={"r1":"1","r2":"1"})
+    reopened = DecisionMemory(memory.path)
+    assert reopened.checkpoint(checkpoint) == checkpoint
+    assert reopened.lookup("drill:a:restore") == reopened.lookup("drill:b:restore") == ()
+    with sqlite3.connect(memory.path) as db:
+        db.execute("DROP TRIGGER fail_second")
+    receipts = remember_coverage(PROBLEM, original, reopened, verifier, scope="drill",
+                                 producer_id="agent", reviewer_id="checker",
+                                 source_versions={"r1":"1","r2":"1"})
+    assert len(receipts)==2 and {r.status for r in receipts}=={"accepted"}
+    assert reopened.checkpoint()[0]==2

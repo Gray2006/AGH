@@ -23,6 +23,7 @@ from typing import Literal
 
 _MAX_TEXT = 100_000
 _MAX_CASES = 10_000
+_MAX_REVIEW_BATCH = 16_384
 
 
 def content_digest(data: str | bytes) -> str:
@@ -326,9 +327,10 @@ class DecisionMemory:
             )
             return tuple(self._receipt(row) for row in rows)
 
-    def review(
-        self, candidate: EvidenceInput, *, reviewer_id: str, verifier: Callable[[EvidenceInput], ReviewVerdict],
-    ) -> EvidenceReceipt:
+    @staticmethod
+    def _prepare_review(
+        candidate: EvidenceInput, reviewer_id: str, verifier: Callable[[EvidenceInput], ReviewVerdict],
+    ) -> tuple[str, tuple[str, ...], str, str, str]:
         if not isinstance(candidate, EvidenceInput):
             raise TypeError("EvidenceInput required")
         reviewer = _digest("actor", _text(reviewer_id))
@@ -336,52 +338,100 @@ class DecisionMemory:
         if reviewer == metadata[-1] or reviewer_id.strip() == candidate.producer_id.strip():
             raise ValueError("producer cannot review own evidence")
         eid = candidate.evidence_id
-        # A callback can be expensive and must not hold the write lock.
-        # On return, re-read current state inside the write reservation.
+        # Run potentially expensive callbacks with no SQLite write lock held.
         verdict = verifier(candidate)
         if not isinstance(verdict, ReviewVerdict) or verdict.candidate_id != eid:
             raise ValueError("review must bind exact candidate")
         review_digest = _digest("agh.decision.review/1", eid, reviewer, verdict.status, verdict.reason)
         statuses = {"accept": "accepted", "reject": "rejected", "unresolved": "unresolved"}
-        status = statuses[verdict.status]
+        return eid, metadata, reviewer, review_digest, statuses[verdict.status]
+
+    def _write_review(
+        self, db: sqlite3.Connection, prepared: tuple[str, tuple[str, ...], str, str, str],
+    ) -> EvidenceReceipt:
+        eid, metadata, reviewer, review_digest, status = prepared
+        prior = db.execute("SELECT * FROM dm_receipts WHERE evidence_id=?", (eid,)).fetchone()
+        if prior is not None:
+            current = self._receipt(prior)
+            # Terminal revocation/rejection cannot be overwritten. New
+            # verified acceptance may revive unresolved/quarantined only
+            # if the conflicts have explicitly been revoked.
+            if current.status in ("revoked", "rejected"):
+                return current
+            if current.status == "accepted" and status == "accepted":
+                return current
+            if current.status == "quarantined" and status != "accepted":
+                # Rejecting or abstaining on a conflicted claim is not an
+                # explicit revocation of an earlier accepted attestation.
+                return current
+        if status == "accepted":
+            conflicts = db.execute(
+                """SELECT evidence_id FROM dm_receipts
+                   WHERE status IN ('accepted','quarantined') AND evidence_id != ?
+                   AND ((key_digest=? AND value_digest!=?) OR
+                        (source_id_digest=? AND source_version_digest=? AND source_digest!=?))
+                   ORDER BY evidence_id""",
+                (eid, *metadata[:5]),
+            ).fetchall()
+            if conflicts:
+                status = "quarantined"
+                for conflict in conflicts:
+                    db.execute("UPDATE dm_receipts SET status='quarantined' WHERE evidence_id=?", (conflict[0],))
+                    self._event(db, "evidence.quarantine", conflict[0], eid)
+        db.execute(
+            """INSERT INTO dm_receipts VALUES (?,?,?,?,?,?,?,?,?,?,?)
+               ON CONFLICT(evidence_id) DO UPDATE SET
+               reviewer_digest=excluded.reviewer_digest, review_digest=excluded.review_digest,
+               status=excluded.status""",
+            (eid, *metadata, reviewer, review_digest, status),
+        )
+        self._event(db, "evidence." + status, eid, review_digest)
+        return self._receipt(db.execute("SELECT * FROM dm_receipts WHERE evidence_id=?", (eid,)).fetchone())
+
+    def review(
+        self, candidate: EvidenceInput, *, reviewer_id: str, verifier: Callable[[EvidenceInput], ReviewVerdict],
+    ) -> EvidenceReceipt:
+        prepared = self._prepare_review(candidate, reviewer_id, verifier)
         with self._transaction(write=True) as db:
-            prior = db.execute("SELECT * FROM dm_receipts WHERE evidence_id=?", (eid,)).fetchone()
-            if prior is not None:
-                current = self._receipt(prior)
-                # Terminal revocation/rejection cannot be overwritten. New
-                # verified acceptance may revive unresolved/quarantined only
-                # if the conflicts have explicitly been revoked.
-                if current.status in ("revoked", "rejected"):
-                    return current
-                if current.status == "accepted" and status == "accepted":
-                    return current
-                if current.status == "quarantined" and status != "accepted":
-                    # Rejecting or abstaining on a conflicted claim is not an
-                    # explicit revocation of an earlier accepted attestation.
-                    return current
-            if status == "accepted":
-                conflicts = db.execute(
-                    """SELECT evidence_id FROM dm_receipts
-                       WHERE status IN ('accepted','quarantined') AND evidence_id != ?
-                       AND ((key_digest=? AND value_digest!=?) OR
-                            (source_id_digest=? AND source_version_digest=? AND source_digest!=?))
-                       ORDER BY evidence_id""",
-                    (eid, *metadata[:5]),
-                ).fetchall()
-                if conflicts:
-                    status = "quarantined"
-                    for conflict in conflicts:
-                        db.execute("UPDATE dm_receipts SET status='quarantined' WHERE evidence_id=?", (conflict[0],))
-                        self._event(db, "evidence.quarantine", conflict[0], eid)
-            db.execute(
-                """INSERT INTO dm_receipts VALUES (?,?,?,?,?,?,?,?,?,?,?)
-                   ON CONFLICT(evidence_id) DO UPDATE SET
-                   reviewer_digest=excluded.reviewer_digest, review_digest=excluded.review_digest,
-                   status=excluded.status""",
-                (eid, *metadata, reviewer, review_digest, status),
-            )
-            self._event(db, "evidence." + status, eid, review_digest)
-            return self._receipt(db.execute("SELECT * FROM dm_receipts WHERE evidence_id=?", (eid,)).fetchone())
+            return self._write_review(db, prepared)
+
+    def review_verified_batch(
+        self, candidates: tuple[EvidenceInput, ...], *,
+        reviewer_id: str, verifier: Callable[[EvidenceInput], ReviewVerdict],
+    ) -> tuple[EvidenceReceipt, ...]:
+        """Recheck an entire affirmative evidence set, then commit it atomically.
+
+        A rejected/unknown binding or callback failure makes no batch writes.
+        This is for already verified coverage, not an API for
+        recording negative verdicts; use review() for those. Existing terminal
+        revocation and conflict quarantine rules still apply. Callbacks run
+        before the transaction; the host must provide a stable source snapshot
+        and is responsible for any side effects of its callbacks.
+        """
+        if not isinstance(candidates, tuple) or len(candidates) > _MAX_REVIEW_BATCH:
+            raise ValueError("bounded evidence batch required")
+        if any(not isinstance(c, EvidenceInput) for c in candidates):
+            raise TypeError("EvidenceInput required")
+        ids = tuple(c.evidence_id for c in candidates)
+        if len(set(ids)) != len(ids):
+            raise ValueError("duplicate evidence in batch")
+        _text(reviewer_id)
+        prepared = []
+        for candidate in candidates:
+            item = self._prepare_review(candidate, reviewer_id, verifier)
+            if item[-1] != "accepted":
+                raise ValueError("batch relation recheck did not confirm prior evidence")
+            prepared.append(item)
+        if not prepared:
+            return ()
+        with self._transaction(write=True) as db:
+            for item in prepared:
+                self._write_review(db, item)
+            # Later conflicts may quarantine earlier rows in the same batch.
+            # Return all statuses from this one transaction, not separate lookups.
+            return tuple(self._receipt(db.execute(
+                "SELECT * FROM dm_receipts WHERE evidence_id=?", (eid,),
+            ).fetchone()) for eid in ids)
 
     def revoke(self, evidence_id: str, *, reason: str) -> bool:
         eid, why = _sha(evidence_id), _digest("reason", _text(reason))
