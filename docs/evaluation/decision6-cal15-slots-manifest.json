@@ -1,0 +1,30 @@
+{
+  "corpus_sha256": "157147fcdf776f288b3584643e046750ade9befbb5e8f682f90da143f61925c7",
+  "model_id": "Qwen2.5-1.5B-Instruct-GGUF Q4_K_M 91cad511",
+  "budget": 2400,
+  "output_cap": 192,
+  "mode": "slots",
+  "case_ids": [
+    "D6C-001",
+    "D6C-002",
+    "D6C-003",
+    "D6C-004"
+  ],
+  "temperature": 0,
+  "seed": "17 + 1009 * corpus_index",
+  "arm_order": [
+    "greedy",
+    "verified_one",
+    "fixed",
+    "route_a",
+    "route_b"
+  ],
+  "implementation_sha256": {
+    "run_decision6_models.py": "d30705db8be54bdc0abda46aec5aec5f1d16cec6a3db6f493eb59235e68f0711",
+    "decision.py": "3a15643448294c7a6e68c8f1aa2992fff5d1dd814f31889926fae12ede27e6e8",
+    "decision_model.py": "4d6cb48f3a46242cd9b07c21fb49167d82e6bb202cbd3f61c0f87965cc038c92",
+    "decision_single.py": "0ebefc3872d1481f63d8adc7df3a6a324a7face4166635674bd56d02015652ae",
+    "decision_mother.py": "9a6cd07c9744758b4d5fac391ff23a118855cc21ab25bd6b8ab00149c7a6d03d",
+    "evaluate_decision6.py": "96f02e9c6267f3b4a7c06768d9d149c804681db0c10de2f1036252e2b1e4978d"
+  }
+}

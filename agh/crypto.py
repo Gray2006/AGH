@@ -16,6 +16,7 @@ from __future__ import annotations
 import hashlib
 import hmac
 import json
+import math
 import secrets
 import time
 from collections.abc import Callable, Iterable, Mapping
@@ -86,7 +87,10 @@ def verify_with(key: Key, message: str, sig: str) -> bool:
             return True
         except Exception:
             return False
-    return hmac.compare_digest(_sign(key.secret, message), sig)
+    try:
+        return hmac.compare_digest(_sign(key.secret, message), sig)
+    except (TypeError, UnicodeError):
+        return False
 
 
 @dataclass
@@ -172,7 +176,23 @@ class KeyRing:
         return ring
 
 
+_V2_PREFIX = "v2:"
+
+
+def _wire_message(domain: str, value: Provenance | SettlementMessage) -> str:
+    # Bind every validated wire field except the signature itself, including null,
+    # rather than concatenating fields or rounding monetary amounts.
+    return json.dumps(
+        {"domain": domain, "schema_version": SCHEMA_VERSION, "value": value.model_dump(exclude={"sig"})},
+        ensure_ascii=False, sort_keys=True, separators=(",", ":"), allow_nan=False,
+    )
+
+
 def _provenance_message(p: Provenance) -> str:
+    return _wire_message("agh.provenance.v2", p)
+
+
+def _legacy_provenance_message(p: Provenance) -> str:
     return "|".join(
         [
             p.kid,
@@ -187,6 +207,20 @@ def _provenance_message(p: Provenance) -> str:
             p.payload_sha256,
         ]
     )
+
+
+def _legacy_provenance_unambiguous(p: Provenance) -> bool:
+    # Historical separators are safe only where no free text contains a pipe,
+    # and no parent field uses the ambiguous null/empty/"-" sentinel.
+    if p.parent_contract_id in (None, "", "-"):
+        return False
+    return all("|" not in value for value in (
+        p.kid, p.event_id, p.producer_id, p.producer_kind, p.parent_contract_id, p.nonce, p.payload_sha256,
+    ))
+
+
+def _verify_v2(key: Key, message: str, sig: str) -> bool:
+    return sig.startswith(_V2_PREFIX) and verify_with(key, message, sig[len(_V2_PREFIX):])
 
 
 class ProvenanceGateway:
@@ -231,7 +265,7 @@ class ProvenanceGateway:
             payload_sha256=payload_hash,
             sig="0" * 64,
         )
-        sig = sign_with(self.keyring.get(self.kid), _provenance_message(prov))
+        sig = _V2_PREFIX + sign_with(self.keyring.get(self.kid), _provenance_message(prov))
         prov = prov.model_copy(update={"sig": sig})
         return SignedEnvelope(provenance=prov, payload=payload)
 
@@ -287,7 +321,11 @@ class EnvelopeVerifier:
             raise ProvenanceError("expired_kid", p.kid)
         if abs(now - p.issued_at_ms) > self.max_skew_ms:
             raise ProvenanceError("clock_skew", str(p.issued_at_ms))
-        if not verify_with(key, _provenance_message(p), p.sig):
+        if p.sig.startswith(_V2_PREFIX):
+            valid = _verify_v2(key, _provenance_message(p), p.sig)
+        else:
+            valid = _legacy_provenance_unambiguous(p) and verify_with(key, _legacy_provenance_message(p), p.sig)
+        if not valid:
             raise ProvenanceError("bad_sig", p.event_id)
         if p.nonce in self._nonces:
             raise ProvenanceError("replay_nonce", p.nonce)
@@ -315,6 +353,11 @@ def derive_trust(inputs: Iterable[int | TrustLevel]) -> TrustLevel:
 
 
 def settlement_message(s: SettlementMessage) -> str:
+    """Version 2 canonical signing body (wire signature is prefixed with v2:)."""
+    return _wire_message("agh.settlement.v2", s)
+
+
+def _legacy_settlement_message(s: SettlementMessage) -> str:
     return "|".join(
         [
             s.kid,
@@ -325,6 +368,22 @@ def settlement_message(s: SettlementMessage) -> str:
             s.judge_version_hash,
             f"{s.amount_usd:.6f}",
         ]
+    )
+
+
+def _legacy_settlement_unambiguous(s: SettlementMessage) -> bool:
+    # Old signatures bind only the rounded six-place string. For usual payment
+    # amounts many different wire floats share it. Check neighbouring valid floats
+    # (rounding is monotone); only a genuinely unique legacy amount can be trusted.
+    amount = s.amount_usd
+    if not math.isfinite(amount) or amount < 0:
+        return False
+    if any("|" in value for value in (s.kid, s.settlement_id, s.nonce, s.judge_version_hash)):
+        return False
+    rounded = f"{amount:.6f}"
+    return all(
+        not math.isfinite(neighbour) or neighbour < 0 or f"{neighbour:.6f}" != rounded
+        for neighbour in (math.nextafter(amount, -math.inf), math.nextafter(amount, math.inf))
     )
 
 
@@ -349,7 +408,7 @@ def sign_settlement(
         kid=kid,
         sig="0" * 64,
     )
-    sig = sign_with(keyring.get(kid), settlement_message(msg))
+    sig = _V2_PREFIX + sign_with(keyring.get(kid), settlement_message(msg))
     return msg.model_copy(update={"sig": sig})
 
 
@@ -364,7 +423,16 @@ class SettlementVerifier:
 
     def verify(self, msg: SettlementMessage) -> None:
         key = self.keyring.get(msg.kid)
-        if not verify_with(key, settlement_message(msg), msg.sig):
+        if not math.isfinite(msg.amount_usd) or msg.amount_usd < 0:
+            raise ProvenanceError("bad_settlement_sig", msg.settlement_id)
+        if msg.sig.startswith(_V2_PREFIX):
+            valid = _verify_v2(key, settlement_message(msg), msg.sig)
+        else:
+            valid = (
+                _legacy_settlement_unambiguous(msg)
+                and verify_with(key, _legacy_settlement_message(msg), msg.sig)
+            )
+        if not valid:
             raise ProvenanceError("bad_settlement_sig", msg.settlement_id)
         if msg.judge_version_hash != self.expected_judge_hash:
             raise ProvenanceError("judge_version_mismatch", msg.settlement_id)

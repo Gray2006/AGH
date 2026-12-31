@@ -40,28 +40,48 @@ import urllib.error
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 from typing import Any
+from urllib.parse import urlsplit
 
+from ._provider_io import TruncatedResponse, _answer, _array, _object, _retryable_http, _text
 from .netutil import open_http
 
 Transport = Callable[[str, dict[str, str], dict[str, Any]], dict[str, Any]]
 
 
 class ProviderError(RuntimeError):
-    """所有协议共用的失败类型。带原始响应正文，便于定位 4xx。"""
+    """所有协议共用的失败类型。"""
 
 
-def _urllib_transport(url: str, headers: dict[str, str], payload: dict[str, Any]) -> dict[str, Any]:
+def _urllib_transport(
+    url: str, headers: dict[str, str], payload: dict[str, Any], *, timeout: float = 120
+) -> dict[str, Any]:
     with open_http(
         url,
         data=json.dumps(payload).encode(),
         headers=headers,
         method="POST",
-        timeout=120,
+        timeout=timeout,
     ) as resp:
         return json.loads(resp.read().decode())
 
 
-def _resolve_key(api_key_env: str | None, api_key: str | None) -> str:
+def _send(client: AnyChat, url: str, headers: dict[str, str], payload: dict[str, Any]) -> dict[str, Any]:
+    # One slot per dispatch. None means not reported, not zero billable tokens.
+    client.last_usage = None
+    client.last_attempt_usage.append(None)
+    if client.transport is _urllib_transport:
+        response = _urllib_transport(url, headers, payload, timeout=client.timeout)
+    else:
+        response = client.transport(url, headers, payload)
+    data = _object(response)
+    usage = data.get("usageMetadata" if client.protocol == "gemini" else "usage")
+    if isinstance(usage, dict):
+        client.last_usage = dict(usage)
+        client.last_attempt_usage[-1] = dict(usage)
+    return data
+
+
+def _resolve_key(api_key_env: str | None, api_key: str | None, *, local: bool = False) -> str:
     """密钥解析顺序：显式传入 > 环境变量。
 
     两者都没有就报错，且**报错信息里不回显任何密钥片段**。
@@ -73,6 +93,8 @@ def _resolve_key(api_key_env: str | None, api_key: str | None) -> str:
         if val:
             return val
         raise ProviderError(f"环境变量 {api_key_env} 未设置，也没有显式传入 api_key")
+    if local:
+        return ""
     raise ProviderError("既没有 api_key 也没有 api_key_env")
 
 
@@ -86,7 +108,7 @@ class OpenAIChat:
     base_url: str
     model: str
     api_key_env: str | None = "OPENAI_API_KEY"
-    api_key: str | None = None
+    api_key: str | None = field(default=None, repr=False)
     temperature: float = 0.2
     max_tokens: int = 2048
     json_mode: bool = False
@@ -96,38 +118,46 @@ class OpenAIChat:
     transport: Transport = field(default=_urllib_transport, repr=False)
     system: str = ""
     last_usage: dict[str, Any] | None = field(default=None, repr=False)
+    last_attempt_usage: list[dict[str, Any] | None] = field(default_factory=list, init=False, repr=False)
     protocol: str = "openai"
 
     def chat(self, messages: Sequence[dict[str, str]]) -> str:
+        self.last_usage = None
+        self.last_attempt_usage.clear()
         url = self.base_url.rstrip("/") + "/chat/completions"
-        key = _resolve_key(self.api_key_env, self.api_key)
-        headers = {"Content-Type": "application/json", "Authorization": f"Bearer {key}"}
+        host = urlsplit(self.base_url).hostname
+        key = _resolve_key(self.api_key_env, self.api_key, local=host in {"localhost", "127.0.0.1", "::1"})
+        headers = {"Content-Type": "application/json"}
+        if key:
+            headers["Authorization"] = f"Bearer {key}"
 
         base: dict[str, Any] = {
             "model": self.model,
-            "messages": list(messages),
+            "messages": ([{"role": "system", "content": self.system}] if self.system else []) + list(messages),
             "temperature": self.temperature,
         }
 
         use_json = self.json_mode
         last: Exception | None = None
         attempt = 0
+        token_limit = min(8192, self.max_tokens)
         while attempt <= self.retries:
             payload = dict(base)
             if use_json:
                 payload["response_format"] = {"type": "json_object"}
             # 推理模型的 reasoning token 也算 completion；截断时放大预算重试
-            payload["max_tokens"] = min(8192, self.max_tokens * (2**attempt))
+            payload["max_tokens"] = token_limit
             try:
-                data = self.transport(url, headers, payload)
-                self.last_usage = data.get("usage")
-                choice = data["choices"][0]
+                data = _send(self, url, headers, payload)
+                choice = _object(_array(data["choices"])[0])
                 if choice.get("finish_reason") == "length":
-                    raise ValueError("输出被截断（finish_reason=length）")
-                content = choice["message"].get("content")
-                if content is None:
-                    raise ValueError("模型没有返回 content")
-                return str(content)
+                    raise TruncatedResponse("输出被截断（finish_reason=length）")
+                if choice.get("finish_reason") not in (None, "stop"):
+                    raise ProviderError(f"OpenAI 未完成文本：{choice.get('finish_reason')}")
+                message = _object(choice["message"])
+                if message.get("refusal"):
+                    raise ProviderError("OpenAI 拒绝生成")
+                return _answer(message.get("content"))
             except urllib.error.HTTPError as exc:
                 # 一些中转站/端点不支持 response_format，会回 400。
                 # 去掉它再试一次，不消耗重试次数——避免为了一个字段换模型。
@@ -136,11 +166,18 @@ class OpenAIChat:
                     last = exc
                     continue
                 last = exc
-                if attempt < self.retries:
+                if _retryable_http(exc) and attempt < self.retries:
                     time.sleep(1.5 * (attempt + 1))
                     attempt += 1
                 else:
                     break
+            except TruncatedResponse as exc:
+                last = exc
+                if token_limit >= 8192 or attempt >= self.retries:
+                    break
+                token_limit = min(8192, token_limit * 2)
+                time.sleep(1.5 * (attempt + 1))
+                attempt += 1
             except (urllib.error.URLError, TimeoutError, KeyError, IndexError, ValueError) as exc:
                 last = exc
                 if attempt < self.retries:
@@ -151,11 +188,7 @@ class OpenAIChat:
         raise ProviderError(f"OpenAI 协议调用失败：{last}")
 
     def __call__(self, prompt: str) -> str:
-        msgs = []
-        if self.system:
-            msgs.append({"role": "system", "content": self.system})
-        msgs.append({"role": "user", "content": prompt})
-        return self.chat(msgs)
+        return self.chat([{"role": "user", "content": prompt}])
 
 
 @dataclass
@@ -171,7 +204,7 @@ class AnthropicChat:
     base_url: str = "https://api.anthropic.com/v1"
     model: str = "claude-sonnet-4-5"
     api_key_env: str | None = "ANTHROPIC_API_KEY"
-    api_key: str | None = None
+    api_key: str | None = field(default=None, repr=False)
     temperature: float = 0.2
     max_tokens: int = 2048
     timeout: int = 120
@@ -179,9 +212,12 @@ class AnthropicChat:
     transport: Transport = field(default=_urllib_transport, repr=False)
     system: str = ""
     last_usage: dict[str, Any] | None = field(default=None, repr=False)
+    last_attempt_usage: list[dict[str, Any] | None] = field(default_factory=list, init=False, repr=False)
     protocol: str = "anthropic"
 
     def chat(self, messages: Sequence[dict[str, str]]) -> str:
+        self.last_usage = None
+        self.last_attempt_usage.clear()
         url = self.base_url.rstrip("/") + "/messages"
         key = _resolve_key(self.api_key_env, self.api_key)
         headers = {
@@ -196,25 +232,36 @@ class AnthropicChat:
             sys_parts.insert(0, self.system)
 
         last: Exception | None = None
+        token_limit = min(8192, self.max_tokens)
         for attempt in range(self.retries + 1):
             payload: dict[str, Any] = {
                 "model": self.model,
                 "messages": conv,
                 "temperature": self.temperature,
-                "max_tokens": min(8192, self.max_tokens * (2**attempt)),
+                "max_tokens": token_limit,
             }
             if sys_parts:
                 payload["system"] = "\n\n".join(sys_parts)
             try:
-                data = self.transport(url, headers, payload)
-                self.last_usage = data.get("usage")
+                data = _send(self, url, headers, payload)
                 if data.get("stop_reason") == "max_tokens":
-                    raise ValueError("输出被截断（stop_reason=max_tokens）")
-                blocks = data.get("content") or []
-                text = "".join(b.get("text", "") for b in blocks if b.get("type") == "text")
-                if not text:
-                    raise ValueError("模型没有返回 text 块")
-                return text
+                    raise TruncatedResponse("输出被截断（stop_reason=max_tokens）")
+                if data.get("stop_reason") not in (None, "end_turn", "stop_sequence"):
+                    raise ProviderError(f"Anthropic 未完成文本：{data.get('stop_reason')}")
+                blocks = [_object(b) for b in _array(data.get("content") or [])]
+                return _answer("".join(_text(b.get("text")) for b in blocks if b.get("type") == "text"))
+            except urllib.error.HTTPError as exc:
+                last = exc
+                if not _retryable_http(exc):
+                    break
+                if attempt < self.retries:
+                    time.sleep(1.5 * (attempt + 1))
+            except TruncatedResponse as exc:
+                last = exc
+                if token_limit >= 8192 or attempt >= self.retries:
+                    break
+                token_limit = min(8192, token_limit * 2)
+                time.sleep(1.5 * (attempt + 1))
             except (urllib.error.URLError, TimeoutError, KeyError, IndexError, ValueError) as exc:
                 last = exc
                 if attempt < self.retries:
@@ -238,7 +285,7 @@ class GeminiChat:
     base_url: str = "https://generativelanguage.googleapis.com/v1beta"
     model: str = "gemini-2.5-flash"
     api_key_env: str | None = "GEMINI_API_KEY"
-    api_key: str | None = None
+    api_key: str | None = field(default=None, repr=False)
     temperature: float = 0.2
     max_tokens: int = 2048
     timeout: int = 120
@@ -246,9 +293,12 @@ class GeminiChat:
     transport: Transport = field(default=_urllib_transport, repr=False)
     system: str = ""
     last_usage: dict[str, Any] | None = field(default=None, repr=False)
+    last_attempt_usage: list[dict[str, Any] | None] = field(default_factory=list, init=False, repr=False)
     protocol: str = "gemini"
 
     def chat(self, messages: Sequence[dict[str, str]]) -> str:
+        self.last_usage = None
+        self.last_attempt_usage.clear()
         url = f"{self.base_url.rstrip('/')}/models/{self.model}:generateContent"
         key = _resolve_key(self.api_key_env, self.api_key)
         headers = {"Content-Type": "application/json", "x-goog-api-key": key}
@@ -266,28 +316,45 @@ class GeminiChat:
             sys_parts.insert(0, self.system)
 
         last: Exception | None = None
+        token_limit = min(8192, self.max_tokens)
         for attempt in range(self.retries + 1):
             payload: dict[str, Any] = {
                 "contents": contents,
                 "generationConfig": {
                     "temperature": self.temperature,
-                    "maxOutputTokens": min(8192, self.max_tokens * (2**attempt)),
+                    "maxOutputTokens": token_limit,
                 },
             }
             if sys_parts:
                 payload["systemInstruction"] = {"parts": [{"text": "\n\n".join(sys_parts)}]}
             try:
-                data = self.transport(url, headers, payload)
-                self.last_usage = data.get("usageMetadata")
-                cands = data.get("candidates") or []
+                data = _send(self, url, headers, payload)
+                cands = _array(data.get("candidates") or [])
                 if not cands:
-                    fb = data.get("promptFeedback") or {}
-                    raise ValueError(f"没有候选（{fb.get('blockReason', '未知原因')}）")
-                parts = (cands[0].get("content") or {}).get("parts") or []
-                text = "".join(p.get("text", "") for p in parts)
-                if not text:
-                    raise ValueError("模型没有返回 text")
-                return text
+                    fb = _object(data.get("promptFeedback") or {})
+                    if fb.get("blockReason"):
+                        raise ProviderError(f"没有候选（{fb['blockReason']}）")
+                    raise ValueError("模型没有候选")
+                candidate = _object(cands[0])
+                reason = candidate.get("finishReason")
+                if reason == "MAX_TOKENS":
+                    raise TruncatedResponse("输出被截断（finishReason=MAX_TOKENS）")
+                if reason not in (None, "STOP"):
+                    raise ProviderError(f"Gemini 未完成文本：{reason}")
+                parts = [_object(p) for p in _array(_object(candidate.get("content") or {}).get("parts") or [])]
+                return _answer("".join(_text(p["text"]) for p in parts if "text" in p and not p.get("thought")))
+            except urllib.error.HTTPError as exc:
+                last = exc
+                if not _retryable_http(exc):
+                    break
+                if attempt < self.retries:
+                    time.sleep(1.5 * (attempt + 1))
+            except TruncatedResponse as exc:
+                last = exc
+                if token_limit >= 8192 or attempt >= self.retries:
+                    break
+                token_limit = min(8192, token_limit * 2)
+                time.sleep(1.5 * (attempt + 1))
             except (urllib.error.URLError, TimeoutError, KeyError, IndexError, ValueError) as exc:
                 last = exc
                 if self.retries and attempt < self.retries:

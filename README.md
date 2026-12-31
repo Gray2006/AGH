@@ -31,8 +31,18 @@ Agent Gestalt Hierarchy · An open-source Python framework for multi-perspective
 - **可审计的资源与风险治理**：预算先授权，事件进入哈希链，保留签名出处、失败样本和可重放记录。[证据与限制](docs/what-it-proves.md)
 - **双向集成**：提供 Python SDK、CLI、MCP 和模型适配器，既可让已有应用调用 AGH，也可由 AGH 在授权下调用模型。[接入指南](#两个方向的集成)
 
-> **当前发布版本：** [PyPI 5.14.0](https://pypi.org/project/agh-gestalt/5.14.0/)。AGH 仍是实验性研究架构，规则格子和治理能力已实现；多视角与真实模型的一般质量收益尚未证实。正在开发的 6.0 方向以独立验收为准。
-> 详见 [架构与实验](docs/gestalt-hive.md) · [证据与限制](docs/what-it-proves.md)。
+> 状态：v5.16.0（开发候选）。链路与规则格子（零 token）已实现并测通；已完成小规模真实模型对照，**尚未证明普适质量收益**。
+> 数字与方法见 [docs/gestalt-hive.md](docs/gestalt-hive.md)，证据与负面结果见
+> [docs/what-it-proves.md](docs/what-it-proves.md)。
+
+> **版本号说明**：截至 2026-12-27，[PyPI 正式版为 5.14.0](https://pypi.org/project/agh-gestalt/5.14.0/)。
+> v5.16.0 是源代码开发候选（未发布），只有「新机制」或「新题库」才升版本。
+> 安装正式版不会获得候选分支的新功能。
+
+> 核心迭代：自适应蜂巢（按不确定性增加独立视角）、证据驱动学习（审查、冲突、纠错、重读）、
+> 更严格的结构与签名核验，以及记录实际 Token 的配对对照。
+> 详见 [5.16.0 迭代报告](docs/cognitive-516.md) 与 [6.0.0 验收路线](docs/roadmap-6.md)。
+> 前轮 [可移植证据收据与用量治理](docs/portable-receipts.md) 和 [核心可靠性优化](docs/reliability-optimization.md) 均保留。
 
 ```
 材料（全量，不分片）
@@ -57,14 +67,21 @@ reframe ── 冲突与缺口写回下一轮图形指派，并补一格专盯�
 ## 30 秒上手
 
 ```bash
-pip install agh-gestalt          # 安装 PyPI 正式版
-pip install git+https://github.com/Gray2006/AGH   # 要最新版用这个
+pip install agh-gestalt          # 安装 PyPI 已发布版本
+pip install git+https://github.com/Gray2006/AGH   # 安装 main 源代码
 agh quickstart
 ```
 
 不需要 key、不写代码、不花 token。它会跑三次模拟调用、标记其中一次有问题、校验哈希链、重放、导出失败样本，然后告诉你下一步怎么接自己的代码。
 
 产物在 `./agh-quickstart/`：`run.jsonl`（审计日志）和 `failures.json`（失败样本）。
+
+## 6.0.0 研发：双路线自主决策
+
+新开发候选包含同一智能体多视角决断，以及母巢自主拆解、核验、汇总和直接决策。
+人工干预、否决及接管仍可选；默认无需人工汇总。具备独立来源核验、证据持久化和回滚。
+上层接入 `agh.decision`，零 Token 机制演示 `agh decision-demo --route mother`。
+[架构及验收说明](docs/decision6.md)。真实模型留出对照仍在进行，不宣称达到 6.0.0。
 
 ## 蜂巢链路：几种读法对照
 
@@ -710,8 +727,7 @@ python -m pytest
 
 ### 从 PyPI 3.8.0 升到 5.14.0
 
-PyPI 上此前最新是 **3.8.0**，4.x 和 5.x 一直没发布过。5.14.0 是这之后的第一次发布，
-版本号跨了两个大版本，但**实际是纯增量，没有破坏性变更**：
+PyPI 已于 2026-12-20 发布 **5.14.0**，下表记录从历史 3.8.0 迁移时的模块与命令对照：
 
 | 检查项 | 结果 |
 |---|---|

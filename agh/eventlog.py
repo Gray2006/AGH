@@ -9,13 +9,17 @@
 
 from __future__ import annotations
 
+import copy
 import hashlib
 import json
+import os
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Iterable, Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
+from threading import RLock
+from typing import Any, BinaryIO
 
 from .crypto import canonical_bytes
 
@@ -43,9 +47,7 @@ class LogEntry:
 
 
 def _entry_hash(seq: int, ts: int, type_: str, payload: dict, prev_hash: str) -> str:
-    material = canonical_bytes(
-        {"seq": seq, "ts": ts, "type": type_, "payload": payload, "prev": prev_hash}
-    )
+    material = canonical_bytes({"seq": seq, "ts": ts, "type": type_, "payload": payload, "prev": prev_hash})
     return hashlib.sha256(material).hexdigest()
 
 
@@ -74,43 +76,73 @@ def _check_field(name: str, value: Any) -> None:
         raise TypeError(f"{name} 必须是{label}，得到 {type(value).__name__}（{value!r}）")
 
 
-def iter_entries(path: Path):
-    """流式解析 JSONL 日志，逐条 yield LogEntry。解析失败抛 LogTampered。"""
+def _unique_object(pairs):
+    result = {}
+    for key, value in pairs:
+        if key in result:
+            raise ValueError(f"重复 JSON 字段 {key}")
+        result[key] = value
+    return result
+
+
+def _bad_constant(value: str):
+    raise ValueError(f"非法 JSON 数字 {value}")
+
+
+def iter_entries(path: Path) -> Iterator[LogEntry]:
+    """True line-by-line JSONL parsing; memory is bounded by one entry."""
     try:
-        # utf-8-sig：接受普通 UTF-8，也接受记事本另存为加的 BOM。
-        # BOM 是编码标记不是内容，不影响哈希链——不该让它看起来像「日志损坏」。
-        text = Path(path).read_text(encoding="utf-8-sig")
+        with Path(path).open("rb") as fh:
+            # Binary iteration splits only on LF. U+2028 etc. inside a JSON
+            # string are data, not record separators. Accept one file BOM.
+            for lineno, raw_line in enumerate(fh, 1):
+                line = raw_line.decode("utf-8-sig" if lineno == 1 else "utf-8")
+                if not line.strip():
+                    continue
+                try:
+                    raw = json.loads(line, object_pairs_hook=_unique_object, parse_constant=_bad_constant)
+                    if not isinstance(raw, dict):
+                        raise TypeError(f"每行必须是 JSON 对象，得到 {type(raw).__name__}")
+                    for field in _FIELD_TYPES:
+                        if field not in raw:
+                            raise TypeError(f"缺少字段 {field}")
+                        _check_field(field, raw[field])
+                    yield LogEntry(
+                        seq=raw["seq"],
+                        ts=raw["ts"],
+                        type=raw["type"],
+                        payload=raw["payload"],
+                        prev_hash=raw["prev_hash"],
+                        hash=raw["hash"],
+                    )
+                except (ValueError, KeyError, TypeError) as exc:
+                    raise LogTampered(f"日志格式损坏（第 {lineno} 条）：{exc}") from exc
     except UnicodeDecodeError as exc:
-        # 用户常把「自己导出的原始日志」或别的工具的输出传进来。
-        # AGH 日志固定 UTF-8，读不动就是选错文件了，不该甩 Python 堆栈。
         raise LogUnreadable(
             f"{path} 不是 UTF-8 编码，不像是 AGH 日志（AGH 日志固定 UTF-8）。"
             "如果你要导入别家的原始日志，用 `agh import --from-jsonl`"
         ) from exc
     except OSError as exc:
         raise LogUnreadable(f"无法读取 {path}：{exc}") from exc
-    # 只按 \n 分：JSONL 的换行就是 \n，splitlines 会认 U+2028 等
-    for lineno, line in enumerate(text.split("\n"), 1):
-        if not line.strip():
-            continue
-        try:
-            raw = json.loads(line)
-            if not isinstance(raw, dict):
-                raise TypeError(f"每行必须是 JSON 对象，得到 {type(raw).__name__}")
-            for field in _FIELD_TYPES:
-                if field not in raw:
-                    raise TypeError(f"缺少字段 {field}")
-                _check_field(field, raw[field])
-            yield LogEntry(
-                seq=raw["seq"],
-                ts=raw["ts"],
-                type=raw["type"],
-                payload=raw["payload"],
-                prev_hash=raw["prev_hash"],
-                hash=raw["hash"],
-            )
-        except (ValueError, KeyError, TypeError) as exc:
-            raise LogTampered(f"日志格式损坏（第 {lineno} 条）：{exc}") from exc
+
+
+def _verified_entries(entries: Iterable[LogEntry]) -> Iterator[LogEntry]:
+    prev = GENESIS
+    for i, entry in enumerate(entries, 1):
+        if entry.seq != i:
+            raise LogTampered(f"序号断裂: 期望 {i}，得到 {entry.seq}")
+        if entry.prev_hash != prev:
+            raise LogTampered(f"链断裂于 seq={entry.seq}")
+        expected = _entry_hash(entry.seq, entry.ts, entry.type, entry.payload, entry.prev_hash)
+        if expected != entry.hash:
+            raise LogTampered(f"内容被改动于 seq={entry.seq}")
+        prev = entry.hash
+        yield entry
+
+
+def iter_verified_entries(path: Path) -> Iterator[LogEntry]:
+    """One-pass verification plus iteration; consumers must exhaust it."""
+    yield from _verified_entries(iter_entries(path))
 
 
 class LogConflict(LogTampered):
@@ -119,6 +151,39 @@ class LogConflict(LogTampered):
     不静默写下去：两边各自按内存里的 seq 递增，会写出重复序号、把链弄断。
     宁可当场报错，也不要产出一份「看起来有记录、其实校验不过」的日志。
     """
+
+
+def _signature(st: os.stat_result) -> tuple[int, int, int, int]:
+    return st.st_dev, st.st_ino, st.st_size, st.st_mtime_ns
+
+
+@contextmanager
+def _file_lock(fh: BinaryIO):
+    """Cooperating JSONL writers lock the file itself, not a stale sidecar."""
+    if os.name == "nt":
+        import msvcrt
+
+        fh.seek(0)
+        try:
+            msvcrt.locking(fh.fileno(), msvcrt.LK_NBLCK, 1)
+        except OSError as exc:
+            raise LogConflict("同一个日志文件只能有一个写入者") from exc
+        try:
+            yield
+        finally:
+            fh.seek(0)
+            msvcrt.locking(fh.fileno(), msvcrt.LK_UNLCK, 1)
+    else:
+        import fcntl
+
+        try:
+            fcntl.flock(fh.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except OSError as exc:
+            raise LogConflict("同一个日志文件只能有一个写入者") from exc
+        try:
+            yield
+        finally:
+            fcntl.flock(fh.fileno(), fcntl.LOCK_UN)
 
 
 class EventLog:
@@ -130,69 +195,93 @@ class EventLog:
         self.path = Path(path) if path else None
         self._clock = clock or (lambda: int(time.time() * 1000))
         self.entries: list[LogEntry] = []
-        # 上次读/写之后文件应有的字节数，用来发现「别人也在写」
-        self._expected_size: int | None = None
+        self._lock = RLock()
+        self._expected_signature: tuple[int, int, int, int] | None = None
+        self._prefix_verified = not (self.path and self.path.exists())
         if self.path and self.path.exists():
+            before = _signature(self.path.stat())
             self.entries = self.read()
-            self._expected_size = self.path.stat().st_size
+            if _signature(self.path.stat()) != before:
+                raise LogConflict("读取日志期间文件发生变化")
+            self._expected_signature = before
 
     @property
     def last_hash(self) -> str:
         return self.entries[-1].hash if self.entries else GENESIS
 
-    def _check_not_stolen(self) -> None:
-        """文件被别的写入者动过就报错，而不是接着写坏链。"""
-        if self.path is None or self._expected_size is None:
-            return
-        actual = self.path.stat().st_size if self.path.exists() else 0
-        if actual != self._expected_size:
+    def _check_not_stolen(self, fh: BinaryIO) -> None:
+        assert self.path is not None
+        actual = _signature(os.fstat(fh.fileno()))
+        expected = self._expected_signature
+        if (expected is None and actual[2] != 0) or (expected is not None and actual != expected):
             raise LogConflict(
-                f"{self.path} 在本次会话之外被改动过（期望 {self._expected_size} 字节，"
-                f"实际 {actual}）。同一个日志文件只能有一个写入者；"
-                "多进程/多 worker 请各写各的文件，或改用 SqliteEventLog"
+                f"{self.path} 在本次会话之外被改动过。同一个日志文件只能有一个写入者；"
+                "多进程/多 worker 请改用 SqliteEventLog"
             )
+        if _signature(self.path.stat()) != actual:
+            raise LogConflict("日志路径与已打开的文件不一致")
 
     def append(self, type_: str, payload: dict[str, Any], ts: int | None = None) -> LogEntry:
-        """追加一条事件。
-
-        `ts` 只在**导入外部日志**时显式给——用来保留原始发生时间。
-        正常运行时留空，用时钟。
-        """
-        self._check_not_stolen()
-        seq = len(self.entries) + 1
-        ts = self._clock() if ts is None else int(ts)
-        prev = self.last_hash
-        entry = LogEntry(
-            seq=seq,
-            ts=ts,
-            type=type_,
-            payload=payload,
-            prev_hash=prev,
-            hash=_entry_hash(seq, ts, type_, payload, prev),
-        )
-        self.entries.append(entry)
-        if self.path:
-            self.path.parent.mkdir(parents=True, exist_ok=True)
-            with self.path.open("a", encoding="utf-8") as fh:
-                fh.write(
-                    json.dumps(
-                        {
-                            "seq": entry.seq,
-                            "ts": entry.ts,
-                            "type": entry.type,
-                            "payload": entry.payload,
-                            "prev_hash": entry.prev_hash,
-                            "hash": entry.hash,
-                        },
-                        ensure_ascii=False,
+        """追加一条记录，只有成功保存后才更新内存链。"""
+        with self._lock:
+            _check_field("type", type_)
+            _check_field("payload", payload)
+            payload = copy.deepcopy(payload)
+            # Reject non-JSON data and NaN before taking a file lock.
+            json.dumps(payload, ensure_ascii=False, allow_nan=False)
+            seq = len(self.entries) + 1
+            ts = self._clock() if ts is None else int(ts)
+            prev = self.last_hash
+            entry = LogEntry(
+                seq=seq,
+                ts=ts,
+                type=type_,
+                payload=payload,
+                prev_hash=prev,
+                hash=_entry_hash(seq, ts, type_, payload, prev),
+            )
+            if self.path:
+                self.path.parent.mkdir(parents=True, exist_ok=True)
+                if self._expected_signature is not None and not self.path.exists():
+                    raise LogConflict("日志已被移除，同一个日志文件只能有一个写入者")
+                with self.path.open("a+b") as fh, _file_lock(fh):
+                    self._check_not_stolen(fh)
+                    if not self._prefix_verified:
+                        # Never extend a corrupt prefix that was merely loaded.
+                        for _ in _verified_entries(self.entries):
+                            pass
+                        self._prefix_verified = True
+                    # A valid JSONL file can omit a final LF. Keep the next
+                    # record separate without changing the preceding content.
+                    fh.seek(0, os.SEEK_END)
+                    if fh.tell():
+                        fh.seek(-1, os.SEEK_END)
+                        if fh.read(1) != b"\n":
+                            fh.write(b"\n")
+                    fh.write(
+                        (
+                            json.dumps(
+                                {
+                                    "seq": entry.seq,
+                                    "ts": entry.ts,
+                                    "type": entry.type,
+                                    "payload": entry.payload,
+                                    "prev_hash": entry.prev_hash,
+                                    "hash": entry.hash,
+                                },
+                                ensure_ascii=False,
+                                allow_nan=False,
+                            )
+                            + "\n"
+                        ).encode("utf-8")
                     )
-                    + "\n"
-                )
-            self._expected_size = self.path.stat().st_size
-        return entry
+                    fh.flush()
+                    self._expected_signature = _signature(os.fstat(fh.fileno()))
+            self.entries.append(entry)
+            return copy.deepcopy(entry)
 
     def stream(self):
-        """逐条产出，不把整个日志留在内存里。大日志统计用这个。"""
+        """逐条产出，不把整个日志留在内存里。大日志统计可直接用 iter_verified_entries。"""
         assert self.path is not None
         yield from iter_entries(self.path)
 
@@ -216,18 +305,20 @@ class EventLog:
             raise LogTampered("链头与外部记录不符（可能被截断或替换）")
 
     def verify(self) -> None:
-        prev = GENESIS
-        for i, entry in enumerate(self.entries, start=1):
-            if entry.seq != i:
-                raise LogTampered(f"序号断裂: 期望 {i}，得到 {entry.seq}")
-            if entry.prev_hash != prev:
-                raise LogTampered(f"链断裂于 seq={entry.seq}")
-            expected = _entry_hash(
-                entry.seq, entry.ts, entry.type, entry.payload, entry.prev_hash
-            )
-            if expected != entry.hash:
-                raise LogTampered(f"内容被改动于 seq={entry.seq}")
-            prev = entry.hash
+        with self._lock:
+            for _ in _verified_entries(self.entries):
+                pass
+            # A file-backed handle must not silently certify a stale memory
+            # snapshot after an external edit, replacement or truncation.
+            if self.path is not None and (self.path.exists() or self.entries):
+                count = 0
+                for disk in iter_verified_entries(self.path):
+                    count += 1
+                    if count > len(self.entries) or disk.hash != self.entries[count - 1].hash:
+                        raise LogTampered("磁盘日志与当前快照不符")
+                if count != len(self.entries):
+                    raise LogTampered("磁盘日志与当前快照长度不符")
+            self._prefix_verified = True
 
 
 def state_digest(state: Any) -> str:
@@ -272,9 +363,7 @@ class L1Replay:
         return ReplayReport(len(self.log.entries), mismatches, digests)
 
 
-def l2_statistical_equivalence(
-    run_a: list[float], run_b: list[float], tolerance: float = 0.05
-) -> dict[str, Any]:
+def l2_statistical_equivalence(run_a: list[float], run_b: list[float], tolerance: float = 0.05) -> dict[str, Any]:
     """L2：重新执行只要求统计一致。"""
     if not run_a or not run_b:
         raise ValueError("两次运行都需要样本")

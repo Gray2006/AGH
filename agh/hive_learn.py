@@ -45,12 +45,24 @@ AGH 不是要「一次读对一段材料」，是要做 **AGI 的思维链路层
 
 from __future__ import annotations
 
+import hashlib
 import re
+import unicodedata
 from collections.abc import Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
+from itertools import islice
 from typing import Protocol
 
+from .eventlog import EventLog
 from .hive import GestaltMerge, HiveConfig, HiveWorker, run_hive_chain
+from .hive_evidence import (
+    EvidenceCandidate,
+    EvidenceCorrection,
+    EvidenceRecord,
+    EvidenceSource,
+    EvidenceVerdict,
+    EvidenceVerifier,
+)
 from .hive_gap import filter_gaps
 
 # --------------------------------------------------------------------------
@@ -88,6 +100,10 @@ class DictSource:
         return self._name
 
     def query(self, question: str, *, limit: int = 3) -> tuple[str, ...]:
+        if type(limit) is not int or limit < 0:
+            raise ValueError("limit 必须是非负整数")
+        if limit == 0:
+            return ()
         # 从问句里取长度 >= 2 的中文片段作为关键词
         keys = [k for k in re.split(r"[，。？、；：\s]+", question) if len(k) >= 2]
         out: list[str] = []
@@ -146,10 +162,18 @@ class LearningRound:
     空表示这轮没产生值得追问的疑问，下一轮退回用缺口检索。
     """
 
+    applied: tuple[str, ...] = ()
+    """Fresh material actually admitted; distinct from raw retrieved text."""
+
+    evidence: tuple[EvidenceRecord, ...] = ()
+    """Per-candidate records, including duplicates, rejection and uncertainty."""
+
+    retrieval_error: str = ""
+
     @property
     def stagnant(self) -> bool:
-        """这一轮有没有真的学到东西。"""
-        return not self.fetched
+        """No novel material was admitted, even if retrieval returned text."""
+        return not self.applied
 
 
 @dataclass
@@ -163,15 +187,84 @@ class LearningReport:
     final: GestaltMerge | None = None
     closed_reason: str = ""
 
+    original_material: str = ""
+    final_material: str | None = None
+    """Exact input of the last successful read; never assume it equals material."""
+
+    final_read_reason: str = ""
+    corrections: list[EvidenceCorrection] = field(default_factory=list)
+    retrieval_calls: int = 0
+    read_passes: int = 0
+    attempted_reads: int = 0
+    successful_reads: int = 0
+    failed_reads: int = 0
+    extra_final_read: bool = False
+    _read_evidence_ids: frozenset[str] = field(default_factory=frozenset, repr=False)
+
+    @property
+    def evidence(self) -> tuple[EvidenceRecord, ...]:
+        return tuple(e for r in self.rounds for e in r.evidence)
+
+    @property
+    def active_evidence(self) -> tuple[EvidenceRecord, ...]:
+        revoked = {c.evidence_id for c in self.corrections}
+        return tuple(e for e in self.evidence if e.applied and e.evidence_id not in revoked)
+
     @property
     def learned(self) -> tuple[str, ...]:
-        """所有真正学到的知识条目，去重保序。"""
-        out: list[str] = []
-        for r in self.rounds:
-            for k in r.fetched:
-                if k not in out:
-                    out.append(k)
-        return tuple(out)
+        """Legacy alias: new context actually applied, including unverified text.
+
+        Consumers requiring verified knowledge must use `verified` instead.
+        Unresolved, rejected, duplicate, conflicting and retracted text is
+        never counted as new applied context.
+        """
+        return tuple(e.candidate.text for e in self.active_evidence)
+
+    @property
+    def verified(self) -> tuple[str, ...]:
+        """Applied context with an explicit accepting verifier verdict."""
+        return tuple(e.candidate.text for e in self.active_evidence if e.status == "accepted")
+
+    @property
+    def pending(self) -> tuple[str, ...]:
+        """Active additions not included in the last successful read."""
+        return tuple(e.candidate.text for e in self.active_evidence if e.evidence_id not in self._read_evidence_ids)
+
+    @property
+    def final_is_current(self) -> bool:
+        return self.final is not None and self.final_material == self.material
+
+    def _rebuild_material(self) -> None:
+        # Keep source paragraphs distinct, without markup that could be mistaken for facts.
+        self.material = "\n".join((self.original_material, *self.learned)) if self.learned else self.original_material
+
+    def retract(
+        self, evidence_id: str, reason: str, *, round_index: int | None = None, log: EventLog | None = None
+    ) -> None:
+        """Record caller feedback (or a detected conflict) without overwriting history.
+
+        Invalidation removes the item from active context/verified knowledge;
+        the previous read remains explicitly associated with its old input.
+        No automatic read or external query is performed. Pass the same
+        optional hash-chain log to record later feedback without raw text.
+        """
+        if not isinstance(reason, str) or not reason.strip():
+            raise ValueError("correction must have a reason")
+        if not any(e.evidence_id == evidence_id for e in self.active_evidence):
+            raise ValueError("unknown or already inactive evidence")
+        if log is not None:
+            log.append(
+                "learning.correction",
+                {
+                    "evidence_id": evidence_id,
+                    "reason_sha256": _digest(reason),
+                    "round": round_index,
+                },
+            )
+        self.corrections.append(EvidenceCorrection(evidence_id, reason, round_index))
+        self._rebuild_material()
+        if round_index is None and not self.final_is_current and "pending-reread" not in self.closed_reason:
+            self.closed_reason += ": correction-pending-reread"
 
     @property
     def questions(self) -> tuple[str, ...]:
@@ -267,85 +360,328 @@ def _questions_from(knowledge: Sequence[str], gaps: Sequence[str], material: str
     return tuple(fallback)
 
 
+def _digest(text: str) -> str:
+    return hashlib.sha256(text.encode("utf-8", errors="surrogatepass")).hexdigest()
+
+
+def _normalize(text: str) -> str:
+    return " ".join(unicodedata.normalize("NFC", text).split())
+
+
+def _read(report: LearningReport, workers: Sequence[HiveWorker], cfg: HiveConfig, log: EventLog | None) -> bool:
+    report.read_passes += 1
+    chain = run_hive_chain(report.material, workers, cfg=cfg)
+    report.final_read_reason = chain.closed_reason
+    report.successful_reads += chain.reads
+    report.failed_reads += len(chain.failures)
+    report.attempted_reads += chain.reads + len(chain.failures)
+    if log is not None:
+        log.append(
+            "learning.read",
+            {
+                "pass": report.read_passes,
+                "material_sha256": _digest(report.material),
+                "closed_reason": chain.closed_reason,
+                "attempted_reads": chain.reads + len(chain.failures),
+                "successful_reads": chain.reads,
+                "failed_reads": len(chain.failures),
+            },
+        )
+    if not chain.rounds or chain.closed_reason == "no_reading":
+        # Do not pretend that an empty merge (all workers failed) read the context.
+        return False
+    report.final = chain.final
+    report.final_material = report.material
+    report._read_evidence_ids = frozenset(e.evidence_id for e in report.active_evidence)
+    return True
+
+
+def _fetch(source: KnowledgeSource | EvidenceSource, query: str, limit: int) -> tuple[EvidenceCandidate, ...]:
+    rich = getattr(source, "query_evidence", None)
+    raw = rich(query, limit=limit) if callable(rich) else source.query(query, limit=limit)
+    if isinstance(raw, str):
+        raise TypeError("knowledge source must return a sequence, not a single string")
+    candidates = []
+    for item in islice(raw, limit):
+        if isinstance(item, EvidenceCandidate):
+            candidates.append(item)
+        elif isinstance(item, str) and not callable(rich):
+            candidates.append(EvidenceCandidate(item))
+        else:
+            raise TypeError("invalid knowledge source response")
+    return tuple(candidates)
+
+
+def _assess(
+    candidate: EvidenceCandidate,
+    source: str,
+    query: str,
+    index: int,
+    verifier: EvidenceVerifier | None,
+    strict: bool,
+    max_item_chars: int,
+) -> EvidenceRecord:
+    def record(status, reason, verdict=None):
+        return EvidenceRecord(candidate, source, query, index, status, reason, verdict=verdict)
+
+    if not candidate.text.strip():
+        return record("rejected", "empty claim")
+    try:
+        for value in (candidate.text, candidate.source_ref, candidate.evidence_text, candidate.claim_key):
+            value.encode("utf-8")
+    except UnicodeError:
+        return record("rejected", "invalid Unicode in evidence")
+    if any(
+        len(value) > max_item_chars
+        for value in (candidate.text, candidate.source_ref, candidate.evidence_text, candidate.claim_key)
+    ):
+        return record("budget", "evidence item exceeds configured character limit")
+    if not strict:
+        return record("unverified", "legacy string retrieval; admitted only as unverified context")
+    if not candidate.source_ref.strip() or not candidate.evidence_text.strip():
+        return record("unresolved", "source reference or offered support missing")
+    if verifier is None:
+        return record("unresolved", "no explicit verifier configured")
+    try:
+        verdict = verifier(candidate)
+    except Exception as exc:
+        return record("unresolved", f"verification failed: {type(exc).__name__}")
+    if not isinstance(verdict, EvidenceVerdict):
+        return record("unresolved", "verifier did not return an EvidenceVerdict")
+    status = {"accept": "accepted", "reject": "rejected", "unresolved": "unresolved"}[verdict.status]
+    return record(status, verdict.reason, verdict)
+
+
+def _resolve_conflicts(
+    records: list[EvidenceRecord],
+    report: LearningReport,
+    conflicted_keys: set[str],
+    index: int,
+    log: EventLog | None,
+) -> list[EvidenceRecord]:
+    claims: dict[str, set[str]] = {}
+    # Include prior accepted records even if they corroborated existing text
+    # without adding it to material. Explicitly retracted records are excluded.
+    retracted = {c.evidence_id for c in report.corrections}
+    for record in (*report.evidence, *records):
+        key = record.candidate.claim_key.strip()
+        if key and record.verdict and record.verdict.status == "accept" and record.evidence_id not in retracted:
+            claims.setdefault(key, set()).add(_normalize(record.candidate.text))
+    conflicted_keys.update(key for key, texts in claims.items() if len(texts) > 1)
+
+    for active in report.active_evidence:
+        if active.candidate.claim_key.strip() in conflicted_keys:
+            report.retract(
+                active.evidence_id, "competing accepted claims with the same key", round_index=index, log=log
+            )
+
+    return [
+        replace(record, status="conflict", reason="competing accepted claims with the same key")
+        if record.status == "accepted" and record.candidate.claim_key.strip() in conflicted_keys
+        else record
+        for record in records
+    ]
+
+
 def run_learning_chain(
     material: str,
     workers: Sequence[HiveWorker],
-    source: KnowledgeSource,
+    source: KnowledgeSource | EvidenceSource,
     *,
     cfg: HiveConfig | None = None,
     max_learn_rounds: int = 3,
     max_stagnant: int = 1,
+    retrieval_limit: int = 3,
+    verifier: EvidenceVerifier | None = None,
+    max_item_chars: int = 10_000,
+    max_added_chars: int = 50_000,
+    refresh_final: bool = False,
+    log: EventLog | None = None,
 ) -> LearningReport:
-    """读 -> 缺口 -> 检索 -> 新疑问 -> 带上新知识再读。
+    """Read -> retrieve -> assess -> admit novel context -> read again.
 
-    `max_stagnant` 是防空转的闸：连续这么多轮查不到新知识就停。
-    默认 1——查一次没有就停，不反复撞同一堵墙。
+    A legacy `KnowledgeSource` without a verifier retains its historical
+    retrieval behavior, but its additions are explicitly *unverified*.
+    A rich source (`query_evidence`) or explicit verifier enables strict
+    admission: only a caller-supplied accepting verdict on a claim with
+    offered support and reference admits it. A digest alone proves no truth.
+
+    At most `max_learn_rounds` read passes and retrieval requests are issued.
+    Per-item/added-context character limits apply before verification/admission;
+    retrieved text is kept in the in-memory receipt, including rejected items,
+    for inspection. An optional `log` records hashes, statuses and counts;
+    raw text, queries, references and verdict explanations are not logged.
+    Hashes provide linkage, not confidentiality/anonymization.
+    `refresh_final=True` permits one extra read pass, bounded by `cfg`, without
+    retrieval. The default adds no mandatory model calls and reports the
+    previous final's exact input and pending unreviewed additions explicitly.
     """
-    cfg = cfg or HiveConfig()
-    report = LearningReport(material=material)
-    stagnant_run = 0
+    for name, value, minimum in (
+        ("max_learn_rounds", max_learn_rounds, 0),
+        ("max_stagnant", max_stagnant, 1),
+        ("retrieval_limit", retrieval_limit, 0),
+        ("max_item_chars", max_item_chars, 1),
+        ("max_added_chars", max_added_chars, 0),
+    ):
+        if type(value) is not int or value < minimum:
+            raise ValueError(f"{name} must be an integer >= {minimum}")
 
-    current = material
-    # 上一轮疑问转成的查询词。空表示没疑问，退回用缺口检索。
+    cfg = cfg or HiveConfig()
+    report = LearningReport(material=material, original_material=material)
+    stagnant_run = 0
     pending_followup = ""
+    strict = verifier is not None or callable(getattr(source, "query_evidence", None))
+    source_name = getattr(source, "name", "")
+    if not isinstance(source_name, str):
+        source_name = ""
+    conflicted_keys: set[str] = set()
+    queried: set[str] = set()
+    if log is not None:
+        log.append(
+            "learning.started",
+            {
+                "material_sha256": _digest(material),
+                "source_sha256": _digest(source_name),
+                "strict": strict,
+                "max_learn_rounds": max_learn_rounds,
+                "retrieval_limit": retrieval_limit,
+                "max_added_chars": max_added_chars,
+                "refresh_final": refresh_final,
+            },
+        )
 
     for i in range(max_learn_rounds):
-        chain = run_hive_chain(current, workers, cfg=cfg)
-        final = chain.final
-        # 缺口必须过滤再拿去检索。
-        #
-        # 不过滤的话，检索的是背景噪声：`两版`、`今天`、`目录结构到今天还没定下来`。
-        # 拿这些东西去查，查到的是背景事务，不是「机制链上缺的一环」。
-        # 详见 `docs/gap-detection-is-wrong.md`。
+        if not _read(report, workers, cfg, log):
+            report.closed_reason = "read-failed: no usable reading"
+            break
+        final = report.final
+        assert final is not None
+        current = report.material
         raw_gaps = tuple(final.open_gaps)
         gaps = filter_gaps(raw_gaps, current) if raw_gaps else ()
 
-        # 查询词的选择顺序：
-        #   1. 上一轮的问疑问（这正是「自我迭代」——上一轮的好奇心决定这一轮查什么）
-        #   2. 没有疑问时退回缺口
-        # 一次只问一个，避免知识洪水冲淡原有结构。
-        query = pending_followup or (gaps[0] if gaps else "")
+        # Avoid querying the exact same normalized question after a completed
+        # attempt. Try a fresh gap when a followup repeats the previous query.
+        options = (pending_followup, *gaps)
+        query = next((q for q in options if q and _normalize(q) not in queried), "") if retrieval_limit else ""
 
-        fetched: tuple[str, ...] = ()
-        if query:
-            fetched = source.query(query, limit=3)
+        candidates = ()
+        retrieval_error = ""
+        if query and retrieval_limit:
+            queried.add(_normalize(query))
+            report.retrieval_calls += 1
+            try:
+                candidates = _fetch(source, query, retrieval_limit)
+            except Exception as exc:
+                retrieval_error = type(exc).__name__
+            if log is not None:
+                log.append(
+                    "learning.retrieval",
+                    {
+                        "round": i,
+                        "query_sha256": _digest(query),
+                        "source_sha256": _digest(source_name),
+                        "retrieved_count": len(candidates),
+                        "error": retrieval_error,
+                    },
+                )
 
-        new_q = _questions_from(fetched, gaps, current)
-        # 把疑问转成下一轮的检索词。空疑问 -> 空 followup -> 下一轮退回缺口。
+        records = [
+            _assess(candidate, source_name, query, i, verifier, strict, max_item_chars) for candidate in candidates
+        ]
+        if strict:
+            records = _resolve_conflicts(records, report, conflicted_keys, i, log)
+        known = _normalize(report.material)
+        active_ids = {e.evidence_id for e in report.active_evidence}
+        retracted_ids = {c.evidence_id for c in report.corrections}
+        applied: list[str] = []
+        added_chars = len(report.material) - len(material)
+        for j, record in enumerate(records):
+            if record.status not in ("accepted", "unverified"):
+                continue
+            text = record.candidate.text
+            normalized = _normalize(text)
+            if record.evidence_id in retracted_ids:
+                records[j] = replace(record, status="rejected", reason="previously invalidated evidence")
+            elif normalized in known or record.evidence_id in active_ids:
+                records[j] = replace(record, status="duplicate", reason="already present in active context")
+            elif added_chars + len(text) + 1 > max_added_chars:
+                records[j] = replace(record, status="budget", reason="added context character budget exhausted")
+            else:
+                records[j] = replace(record, applied=True)
+                applied.append(text)
+                known += " " + normalized
+                active_ids.add(record.evidence_id)
+                added_chars += len(text) + 1
+
+        new_q = _questions_from(applied, gaps, current)
         followup = _followup_from(new_q)
         rnd = LearningRound(
             round_index=i,
             gaps=gaps,
-            fetched=fetched,
+            fetched=tuple(candidate.text for candidate in candidates),
             new_questions=new_q,
             query=query,
             followup=followup,
+            applied=tuple(applied),
+            evidence=tuple(records),
+            retrieval_error=retrieval_error,
         )
+        if log is not None:
+            for record in records:
+                log.append(
+                    "learning.evidence",
+                    {
+                        "round": i,
+                        "evidence_id": record.evidence_id,
+                        "candidate_sha256": record.candidate.digest,
+                        "source_sha256": _digest(record.source),
+                        "source_ref_sha256": _digest(record.candidate.source_ref),
+                        "claim_key_sha256": _digest(record.candidate.claim_key),
+                        "query_sha256": _digest(record.query),
+                        "status": record.status,
+                        "applied": record.applied,
+                        "reason_sha256": _digest(record.reason),
+                        "verdict": record.verdict.status if record.verdict else None,
+                        "verifier_sha256": _digest(record.verdict.verifier_id) if record.verdict else None,
+                    },
+                )
         report.rounds.append(rnd)
-        report.final = final
-
+        report._rebuild_material()
+        if retrieval_error:
+            report.closed_reason = f"retrieval-error: {retrieval_error}"
+            break
         if rnd.stagnant:
             stagnant_run += 1
             if stagnant_run >= max_stagnant:
-                report.closed_reason = "stagnant: 没有查到新知识"
+                report.closed_reason = "stagnant: 没有新材料被采纳"
                 break
-            # 查不到时清掉 followup，下一轮换回缺口，不要反复撞同一个词
             pending_followup = ""
             continue
         stagnant_run = 0
-
-        # 新知识并入材料，下一轮在**扩充后的材料**上重读
-        fresh = [k for k in fetched if k not in current]
-        if not fresh:
-            report.closed_reason = "no-new-knowledge: 查到的都是已有的"
-            break
-        current = current + "".join(fresh)
-        report.material = current
-
         pending_followup = followup
     else:
         report.closed_reason = "max-rounds"
 
-    if not report.closed_reason:
-        report.closed_reason = "max-rounds"
+    if refresh_final and report.final_material is not None and not report.final_is_current:
+        report.extra_final_read = True
+        if not _read(report, workers, cfg, log):
+            report.closed_reason += ": final-refresh-failed"
+    if report.final_material is not None and not report.final_is_current:
+        report.closed_reason += ": pending-reread"
+    if log is not None:
+        log.append(
+            "learning.closed",
+            {
+                "material_sha256": _digest(report.material),
+                "final_material_sha256": _digest(report.final_material) if report.final_material is not None else None,
+                "final_is_current": report.final_is_current,
+                "pending_count": len(report.pending),
+                "learned_count": len(report.learned),
+                "verified_count": len(report.verified),
+                "retrieval_calls": report.retrieval_calls,
+                "read_passes": report.read_passes,
+                "closed_reason": report.closed_reason,
+            },
+        )
     return report

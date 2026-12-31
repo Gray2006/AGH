@@ -18,18 +18,21 @@ from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 from typing import Any
 
+from ._provider_io import TruncatedResponse, _answer, _array, _object, _retryable_http
 from .netutil import open_http
 
 Transport = Callable[[str, dict[str, str], dict[str, Any]], dict[str, Any]]
 
 
-def _urllib_transport(url: str, headers: dict[str, str], payload: dict[str, Any]) -> dict[str, Any]:
+def _urllib_transport(
+    url: str, headers: dict[str, str], payload: dict[str, Any], *, timeout: float = 120
+) -> dict[str, Any]:
     with open_http(
         url,
         data=json.dumps(payload).encode(),
         headers=headers,
         method="POST",
-        timeout=120,
+        timeout=timeout,
     ) as resp:
         return json.loads(resp.read().decode())
 
@@ -49,10 +52,10 @@ class ChatClient:
     transport: Transport = field(default=_urllib_transport, repr=False)
     system: str = "You are a precise JSON generator. Reply with JSON only."
     user_agent: str = (
-        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
-        "(KHTML, like Gecko) Chrome/120.0 Safari/537.36"
+        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0 Safari/537.36"
     )
     last_usage: dict[str, Any] | None = field(default=None, repr=False)
+    last_attempt_usage: list[dict[str, Any] | None] = field(default_factory=list, init=False, repr=False)
 
     @property
     def api_key(self) -> str:
@@ -62,6 +65,8 @@ class ChatClient:
         return key
 
     def chat(self, messages: Sequence[dict[str, str]]) -> str:
+        self.last_usage = None
+        self.last_attempt_usage.clear()
         url = self.base_url.rstrip("/") + "/chat/completions"
         payload: dict[str, Any] = {
             "model": self.model,
@@ -77,22 +82,41 @@ class ChatClient:
             "User-Agent": self.user_agent,
         }
         last_error: Exception | None = None
+        token_limit = min(8192, self.max_tokens)
         for attempt in range(self.retries + 1):
-            attempt_payload = dict(payload)
-            # 推理模型的 reasoning token 也算 completion；截断时放大预算重试
-            attempt_payload["max_tokens"] = min(8192, self.max_tokens * (2**attempt))
+            attempt_payload = {**payload, "max_tokens": token_limit}
+            self.last_usage = None
+            self.last_attempt_usage.append(None)
             try:
-                data = self.transport(url, headers, attempt_payload)
-                self.last_usage = data.get("usage")
-                message = data["choices"][0]["message"]
-                content = message.get("content")
-                if data["choices"][0].get("finish_reason") == "length":
-                    raise ValueError("输出被截断（finish_reason=length）")
-                if content is None:
-                    raise ValueError(
-                        f"模型没有返回 content（finish_reason={data['choices'][0].get('finish_reason')}）"
-                    )
-                return str(content)
+                data = _object(
+                    _urllib_transport(url, headers, attempt_payload, timeout=self.timeout)
+                    if self.transport is _urllib_transport
+                    else self.transport(url, headers, attempt_payload)
+                )
+                if isinstance(data.get("usage"), dict):
+                    self.last_usage = dict(data["usage"])
+                    self.last_attempt_usage[-1] = dict(data["usage"])
+                choice = _object(_array(data["choices"])[0])
+                if choice.get("finish_reason") == "length":
+                    raise TruncatedResponse("输出被截断（finish_reason=length）")
+                if choice.get("finish_reason") not in (None, "stop"):
+                    raise RuntimeError(f"模型未完成文本：{choice.get('finish_reason')}")
+                message = _object(choice["message"])
+                if message.get("refusal"):
+                    raise RuntimeError("模型拒绝生成")
+                return _answer(message.get("content"))
+            except TruncatedResponse as exc:
+                last_error = exc
+                if token_limit >= 8192 or attempt >= self.retries:
+                    break
+                token_limit = min(8192, token_limit * 2)
+                time.sleep(1.5 * (attempt + 1))
+            except urllib.error.HTTPError as exc:
+                last_error = exc
+                if not _retryable_http(exc):
+                    break
+                if attempt < self.retries:
+                    time.sleep(1.5 * (attempt + 1))
             except (urllib.error.URLError, TimeoutError, KeyError, IndexError, ValueError) as exc:
                 last_error = exc
                 if attempt < self.retries:

@@ -15,6 +15,7 @@ from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any
 
+from ._provider_io import reported_tokens
 from .arena import ArenaConfig
 from .benchmarks import generate_benchmarks
 from .calibration import cohen_kappa, ece
@@ -68,6 +69,8 @@ class AutonomousReport:
     log_entries: int
     tokens_used: int = 0
     notes: list[str] = field(default_factory=list)
+    model_attempts: int = 0
+    unreported_usage_attempts: int = 0
 
     def as_dict(self) -> dict[str, Any]:
         return {
@@ -80,6 +83,8 @@ class AutonomousReport:
             "params": self.params,
             "log_entries": self.log_entries,
             "tokens_used": self.tokens_used,
+            "model_attempts": self.model_attempts,
+            "unreported_usage_attempts": self.unreported_usage_attempts,
             "notes": self.notes,
         }
 
@@ -116,7 +121,6 @@ def _reanchor(frozen_root: Path) -> None:
     FrozenLayer(frozen_root).write_anchor(frozen_root.parent / "anchor.json", keyring, DEV_KID)
 
 
-
 def _params_changed(frozen_cfg: ArenaConfig, params: ParamGenome) -> bool:
     """权重与 τ 与冻结层完全一致时，回写没有信息，只会重建锚点。"""
     current = {k: round(float(v), 4) for k, v in frozen_cfg.weights.items()}
@@ -132,6 +136,8 @@ def run_autonomous(
     log: EventLog | None = None,
 ) -> AutonomousReport:
     settings = config or AutonomousConfig()
+    if settings.daily_token_budget < 0:
+        raise ValueError("token budget must not be negative")
     frozen_root = Path(frozen_root)
     notes: list[str] = []
     if settings.failures:
@@ -145,20 +151,18 @@ def run_autonomous(
             notes.append("失败样本自带种子，--seed-drop 被忽略")
         settings = replace(settings, seed_degrade=0.0)
     else:
-        benchmarks = generate_benchmarks(
-            settings.benchmarks, seed=settings.bench_seed, family=settings.family
-        )
+        benchmarks = generate_benchmarks(settings.benchmarks, seed=settings.bench_seed, family=settings.family)
         initial_carry = {}
 
     tokens_used = 0
+    model_attempts = 0
+    unreported_usage_attempts = 0
     mutator_factory = None
     if settings.replay_mutations:
         from .evolution_llm import ReplayStrategyMutator
 
         records = [
-            entry.payload
-            for entry in EventLog(Path(settings.replay_mutations)).read()
-            if entry.type == "llm.mutation"
+            entry.payload for entry in EventLog(Path(settings.replay_mutations)).read() if entry.type == "llm.mutation"
         ]
         replay = ReplayStrategyMutator(records)
 
@@ -175,8 +179,12 @@ def run_autonomous(
             model=settings.model,
             base_url=settings.base_url,
             api_key_env=settings.api_key_env,
-            json_mode=True,
+            # With a budget there is no automatic dispatch retry (including JSON mode fallback);
+            # provider usage is only known after a call, so the limit is still a soft per-run cap.
+            json_mode=not bool(settings.daily_token_budget),
+            **({"retries": 0} if settings.daily_token_budget else {}),
         )
+
         def record_mutation(payload: dict[str, Any]) -> None:
             if log is not None:
                 log.append("llm.mutation", payload)
@@ -191,18 +199,26 @@ def run_autonomous(
                 )
 
             def mutate(self, parent, rng, name):
-                nonlocal tokens_used
-                if settings.daily_token_budget and tokens_used >= settings.daily_token_budget:
+                nonlocal tokens_used, model_attempts, unreported_usage_attempts
+                if settings.daily_token_budget and (
+                    tokens_used >= settings.daily_token_budget or unreported_usage_attempts
+                ):
                     return self.inner.fallback.mutate(parent, rng, name)
                 strategy = self.inner.mutate(parent, rng, name)
-                usage = client.last_usage or {}
-                tokens_used += int(usage.get("total_tokens", 0) or 0)
+                counts = [reported_tokens(client.protocol, usage) for usage in client.last_attempt_usage]
+                model_attempts += len(counts)
+                known = sum(n for n in counts if n is not None)
+                unknown = counts.count(None)
+                tokens_used += known
+                unreported_usage_attempts += unknown
+                if log is not None:
+                    log.append(
+                        "llm.usage", {"attempts": len(counts), "reported_tokens": known, "unreported_attempts": unknown}
+                    )
                 return strategy
 
         mutator_factory = BudgetedMutator
-    evo_config = EvolutionConfig(
-        generations=settings.generations, population=settings.population, seed=settings.seed
-    )
+    evo_config = EvolutionConfig(generations=settings.generations, population=settings.population, seed=settings.seed)
 
     best = -1.0
     curve: list[float] = []
@@ -254,6 +270,9 @@ def run_autonomous(
                 notes.append(f"连续 {stale} 轮无改进，停止")
                 break
 
+        if settings.daily_token_budget and unreported_usage_attempts:
+            notes.append(f"{unreported_usage_attempts} 次调用未报告完整用量，停止本轮自主模型变异")
+            break
         if settings.daily_token_budget and tokens_used >= settings.daily_token_budget:
             notes.append(f"token 预算用尽（{tokens_used}），停止")
             break
@@ -286,6 +305,8 @@ def run_autonomous(
         params=params,
         log_entries=len(log.read()) if log is not None else 0,
         tokens_used=tokens_used,
+        model_attempts=model_attempts,
+        unreported_usage_attempts=unreported_usage_attempts,
         notes=notes,
     )
 
