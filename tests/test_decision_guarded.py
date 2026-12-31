@@ -194,3 +194,53 @@ def test_receipt_deleted_file_and_modified_coverage_do_not_validate(tmp_path):
     assert not verify_guarded_log(log, p, changed)
     log.path.unlink()
     assert not verify_guarded_log(log, p, result)
+
+
+def test_uncapped_unknown_usage_cannot_issue_unreplayable_guarded_closure(tmp_path):
+    from agh.decision_guarded import recheck_guarded_choice, verify_guarded_log
+    from agh.decision_single import SingleDecisionConfig
+    from agh.eventlog import EventLog
+
+    class InterruptedBackend(OmissionBackend):
+        def __init__(self):
+            self.calls = 0
+
+        def complete_decision(self, prompt, *, schema, max_output_tokens, seed):
+            self.calls += 1
+            reply = super().complete_decision(
+                prompt, schema=schema, max_output_tokens=max_output_tokens, seed=seed,
+            )
+            if self.calls == 3:
+                return ModelReply(reply.text, None, None)
+            return reply
+
+    backend = InterruptedBackend()
+    p = problem()
+    log = EventLog(tmp_path / "guarded.jsonl")
+    calls = []
+
+    def coverage(*args):
+        calls.append(args)
+        return verifier(*args)
+
+    r = run_guarded_single_decision(
+        p, DecisionModel(backend, mode="slots"), verifier, coverage_verifier=coverage,
+        config=SingleDecisionConfig(min_views=3, max_views=4, max_tokens=None,
+                                    followup_on_untrusted_signals=False), log=log,
+    )
+    assert backend.calls == 4 and r.raw.status == "decided"
+    assert r.raw.unknown_usage == 1 and r.raw.budget_valid
+    assert r.status == "abstained" and r.option_id is None and r.coverage is None
+    assert r.reason == "raw route failed guarded replay gate" and not calls
+    assert verify_guarded_log(log, p, r)
+    assert not recheck_guarded_choice(p, r, verifier)
+
+
+def test_uncapped_known_usage_remains_independently_recheckable():
+    from agh.decision_guarded import recheck_guarded_choice
+    from agh.decision_single import SingleDecisionConfig
+
+    p = problem()
+    r = execute("single", p, config=SingleDecisionConfig(max_tokens=None))
+    assert r.status == "decided" and r.option_id == "left"
+    assert r.raw.unknown_usage == 0 and recheck_guarded_choice(p, r, verifier)

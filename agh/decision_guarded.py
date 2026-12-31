@@ -89,6 +89,21 @@ def verify_guarded_log(log: EventLog, problem: DecisionProblem, report: GuardedD
         return False
 
 
+def _route_recheckable(
+    problem: DecisionProblem, raw: SingleDecisionReport | MotherReport, option_id: str,
+) -> bool:
+    """Use the same raw-route gate before issuing and when replaying closure."""
+    if isinstance(raw, SingleDecisionReport):
+        return (
+            raw.status == "decided" and raw.option_id == option_id
+            and raw.budget_valid and raw.unknown_usage == 0 and raw.intervention is None
+        )
+    return (
+        raw.decision.status == "decided" and raw.decision.option == option_id
+        and verify_mother_report(problem.mother_task(), raw)
+    )
+
+
 def recheck_guarded_choice(
     problem: DecisionProblem, report: GuardedDecisionReport, coverage_verifier: RelationVerifier, *,
     max_probes: int = 256,
@@ -105,12 +120,7 @@ def recheck_guarded_choice(
     if report.status != "decided" or report.option_id is None or report.final_intervention is not None:
         return False
     raw = report.raw
-    if isinstance(raw, SingleDecisionReport):
-        if (raw.status != "decided" or raw.option_id != report.option_id
-                or not raw.budget_valid or raw.unknown_usage or raw.intervention is not None):
-            return False
-    elif (raw.decision.status != "decided" or raw.decision.option != report.option_id
-          or not verify_mother_report(problem.mother_task(), raw)):
+    if not _route_recheckable(problem, raw, report.option_id):
         return False
     current = audit_source_coverage(problem, coverage_verifier, max_probes=max_probes)
     return (current == report.coverage and current.confirms(report.option_id)
@@ -164,6 +174,11 @@ def _finish(
         return stopped
     if status not in ("decided", "abstained"):
         return GuardedDecisionReport(raw, None, "intervened", None, "route stopped by human control")
+    # An uncapped raw route can retain valid findings despite an unknown-usage
+    # dispatch. It is useful diagnostically, but must never issue a guarded
+    # receipt that its own independent replay would reject.
+    if status == "decided" and (choice is None or not _route_recheckable(problem, raw, choice)):
+        return GuardedDecisionReport(raw, None, "abstained", None, "raw route failed guarded replay gate")
 
     def check(*args: str) -> bool | None:
         if final_control is not None and final_control.snapshot() is not None:
