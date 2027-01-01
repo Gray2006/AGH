@@ -4,17 +4,7 @@ use pyo3::prelude::*;
 use pyo3::types::PyBytes;
 
 #[pyclass]
-pub struct TaskCursor {
-    total: usize,
-    index: usize,
-    retry: usize,
-    max_retries: usize,
-    calls: usize,
-    remaining: u64,
-    limited: bool,
-    pending: bool,
-}
-
+pub struct TaskCursor(task_runtime::TaskCursor);
 #[pymethods]
 impl TaskCursor {
     #[new]
@@ -25,54 +15,17 @@ impl TaskCursor {
         tokens: u64,
         initial: u64,
     ) -> PyResult<Self> {
-        if initial > tokens || calls == 0 {
-            return Err(PyValueError::new_err("invalid planner usage"));
-        }
-        Ok(Self {
-            total,
-            index: 0,
-            retry: 0,
-            max_retries,
-            calls: calls - 1,
-            remaining: tokens - initial,
-            limited: tokens > 0,
-            pending: false,
-        })
+        task_runtime::TaskCursor::new(total, calls, max_retries, tokens, initial)
+            .map(Self)
+            .map_err(PyValueError::new_err)
     }
-
     fn reserve(&mut self) -> PyResult<(usize, usize, u64, &'static str)> {
-        if self.pending || self.index >= self.total {
-            return Err(PyValueError::new_err("no reservable task"));
-        }
-        let reason = if self.calls == 0 {
-            "call_budget"
-        } else if self.limited && self.remaining == 0 {
-            "token_budget"
-        } else {
-            self.calls -= 1;
-            self.pending = true;
-            ""
-        };
-        Ok((self.index, self.retry, self.remaining, reason))
+        self.0.reserve().map_err(PyValueError::new_err)
     }
-
     fn settle(&mut self, index: usize, retry: usize, used: u64, again: bool) -> PyResult<()> {
-        if !self.pending
-            || (index, retry) != (self.index, self.retry)
-            || used > self.remaining
-            || (again && retry >= self.max_retries)
-        {
-            return Err(PyValueError::new_err("invalid completion"));
-        }
-        self.pending = false;
-        self.remaining -= used;
-        if again {
-            self.retry += 1;
-        } else {
-            self.index += 1;
-            self.retry = 0;
-        }
-        Ok(())
+        self.0
+            .settle(index, retry, used, again)
+            .map_err(PyValueError::new_err)
     }
 }
 
