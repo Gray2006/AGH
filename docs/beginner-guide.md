@@ -68,10 +68,6 @@ AGH 5.14.0 可从 PyPI 安装。建议 Python 3.12 或 3.13，最低要求 3.11�
 
 ### Windows
 
-**[下载 AGH 5.16.0 Windows x64 独立安装程序（预览版）](https://github.com/Gray2006/AGH/releases/download/v5.16.0-preview.1/AGH-5.16.0-preview-windows-x64.exe)** · [SHA-256](https://github.com/Gray2006/AGH/releases/download/v5.16.0-preview.1/AGH-5.16.0-preview-windows-x64.exe.sha256) · [历史版本](https://github.com/Gray2006/AGH/releases)
-
-预览版未签名，请先校验 SHA-256。双击安装后，在开始菜单打开 AGH Preview，输入 `agh quickstart`。此方式不需要创建虚拟环境。以下步骤适用于需要 Python 环境或复现本指南旧版示例的用户。
-
 1. 到 [Python 官网](https://www.python.org/downloads/) 安装 Python 3.12 或 3.13。
 2. 打开开始菜单，搜索 PowerShell。复制以下每一行并按 Enter；若你装的是 3.12，把两处 `py -3.13` 换为 `py -3.12`。
 
