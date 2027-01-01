@@ -24,12 +24,6 @@ Agent Gestalt Hierarchy · An open-source Python framework for multi-perspective
 
 [零基础使用指南](docs/beginner-guide.md) · [免费离线体验](docs/beginner-guide.md#agh-guide-4) · [MCP / AI 接入](docs/beginner-guide.md#agh-guide-6)
 
-**[下载 AGH 5.16.0 Windows x64 独立安装程序（预览版）](https://github.com/Gray2006/AGH/releases/download/v5.16.0-preview.1/AGH-5.16.0-preview-windows-x64.exe)** · [SHA-256](https://github.com/Gray2006/AGH/releases/download/v5.16.0-preview.1/AGH-5.16.0-preview-windows-x64.exe.sha256) · [历史版本](https://github.com/Gray2006/AGH/releases)
-
-双击 EXE 安装到当前用户，无需另装 Python。打开 AGH Preview 命令行，输入 `agh quickstart` 体验离线审计。
-
-预览版未签名，请先核对 SHA-256。已在 Wine 下验证安装与卸载，尚未完成原生 Windows 实机验收。
-
 ## 核心能力
 
 - **格式塔多视角组织**：邻近、相似、连续、闭合和图形/背景等读法从同一材料建立互补视角。识别共同缺口和矛盾，而非把同样的意见重复计票。[蜂巢架构](docs/gestalt-hive.md)
@@ -62,11 +56,8 @@ reframe ── 冲突与缺口写回下一轮图形指派，并补一格专盯�
 
 ## 30 秒上手
 
-Windows 用户可直接打开 AGH Preview 并输入 `agh quickstart`。以下命令供 Python 用户使用。
-
 ```bash
 pip install agh-gestalt          # 安装 PyPI 正式版
-pip install git+https://github.com/Gray2006/AGH   # 要最新版用这个
 agh quickstart
 ```
 
