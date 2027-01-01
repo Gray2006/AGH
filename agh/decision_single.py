@@ -17,7 +17,7 @@ from typing import Any, Literal, Protocol
 
 from .eventlog import EventLog, state_digest
 from .hive_evidence import EvidenceCandidate, EvidenceVerdict, EvidenceVerifier
-from .rust_preview import compare_decision, compare_evidence
+from .rust_preview import compare_decision, compare_evidence, dispatch
 
 
 def _nonempty(value: str, name: str) -> None:
@@ -329,6 +329,8 @@ class SingleDecisionReport:
 def _evidence_state(
     accepted: dict[str, VerifiedClaim],
 ) -> tuple[dict[str, str], tuple[str, ...]]:
+    if (native := dispatch("evidence", accepted)) is not None:
+        return native
     by_key: dict[str, set[str]] = {}
     for claim in accepted.values():
         candidate = claim.candidate
@@ -363,6 +365,8 @@ def _missing_for(task: SingleDecisionTask, values: dict[str, str]) -> tuple[str,
 def _decision_state(
     task: SingleDecisionTask, values: dict[str, str], conflicts: tuple[str, ...],
 ) -> tuple[str | None, str]:
+    if (native := dispatch("decision", task, values, conflicts)) is not None:
+        return native
     result = _reference_decision_state(task, values, conflicts)
     compare_decision(task, values, conflicts, result)
     return result

@@ -20,7 +20,7 @@ from dataclasses import asdict, dataclass
 from typing import Literal
 
 from .eventlog import EventLog, LogTampered
-from .rust_preview import compare_replay, compare_schedule
+from .rust_preview import compare_replay, compare_schedule, dispatch, mother_result
 
 Stance = Literal["support", "refute"]
 Verdict = Literal["accepted", "rejected", "unresolved"]
@@ -382,6 +382,8 @@ def _ordered_plan(
     for a in plan.assignments:
         if a.id in a.depends_on or not set(a.depends_on) <= set(assignments):
             raise ValueError("missing or self-dependency")
+    if (native := dispatch("schedule", plan.assignments)) is not None:
+        return native
     done: set[str] = set()
     order: list[ChildAssignment] = []
     while len(order) < len(assignments):
@@ -436,6 +438,10 @@ def _review_claim(
 
 def _aggregate(task: MotherTask, evidence: Sequence[ReviewedClaim]) -> MotherDecision:
     accepted = [entry for entry in evidence if entry.verdict == "accepted"]
+    return mother_result(task, accepted, _reference_aggregate)
+
+
+def _reference_aggregate(task: MotherTask, accepted: Sequence[ReviewedClaim]) -> MotherDecision:
     states: dict[tuple[str, str], set[Stance]] = {}
     for entry in accepted:
         claim = entry.claim

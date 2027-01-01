@@ -101,6 +101,7 @@ fn aggregate<'py>(
 #[pymodule]
 fn agh_evidence(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add("API_VERSION", 1)?;
+    m.add_function(wrap_pyfunction!(mother, m)?)?;
     m.add_function(wrap_pyfunction!(replay_tasks, m)?)?;
     m.add_function(wrap_pyfunction!(decision, m)?)?;
     m.add_function(wrap_pyfunction!(schedule, m)?)?;
@@ -283,4 +284,72 @@ fn replay_tasks(
         return Err(invalid());
     }
     Ok((used_calls, spent, i))
+}
+
+type Cell = (usize, usize);
+type Outcome = (Option<usize>, &'static str, Vec<Cell>, Vec<Cell>);
+type Vote = (usize, usize, bool, usize, usize);
+
+// Source IDs are normalized to exact content equivalence by the verifier host.
+// Only the first contributor to an independent relation receives credit.
+#[pyfunction]
+fn mother(options: usize, criteria: usize, votes: Vec<Vote>) -> PyResult<Outcome> {
+    if options == 0
+        || criteria == 0
+        || options.saturating_mul(criteria) > 65536
+        || votes.len() > 1048576
+    {
+        return Err(PyValueError::new_err("invalid decision dimensions"));
+    }
+    let mut cells = vec![0u8; options * criteria];
+    let mut seen = std::collections::HashSet::new();
+    let mut agents = std::collections::HashSet::new();
+    for (o, c, support, source, agent) in votes {
+        if o >= options || c >= criteria {
+            return Err(PyValueError::new_err("evidence outside task"));
+        }
+        cells[o * criteria + c] |= if support { 1 } else { 2 };
+        if seen.insert((o, c, support, source)) {
+            agents.insert(agent);
+        }
+    }
+    let mut gaps = Vec::new();
+    let mut conflicts = Vec::new();
+    let mut supported = Vec::new();
+    let mut excluded = 0;
+    for (o, row) in cells.chunks_exact(criteria).enumerate() {
+        for (c, mask) in row.iter().enumerate() {
+            match mask {
+                0 => gaps.push((o, c)),
+                3 => conflicts.push((o, c)),
+                _ => {}
+            }
+        }
+        if row.iter().all(|&v| v == 1) {
+            supported.push(o);
+        }
+        if row.iter().any(|v| v & 2 != 0) {
+            excluded += 1;
+        }
+    }
+    let reason = if !conflicts.is_empty() {
+        "conflicting_evidence"
+    } else if supported.len() == 1 && excluded == options - 1 {
+        if agents.len() >= 2 {
+            return Ok((
+                Some(supported[0]),
+                "unique_verified_option",
+                gaps,
+                conflicts,
+            ));
+        }
+        "insufficient_child_evidence"
+    } else if supported.len() > 1 {
+        "multiple_supported_options"
+    } else if excluded == options {
+        "all_options_refuted"
+    } else {
+        "evidence_gap"
+    };
+    Ok((None, reason, gaps, conflicts))
 }

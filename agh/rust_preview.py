@@ -9,6 +9,7 @@ class Comparison:
     evidence: int = 0
     schedules: int = 0
     decisions: int = 0
+    mothers: int = 0
     replays: int = 0
     errors: int = 0
     differences: int = 0
@@ -97,3 +98,134 @@ def compare_replay(result):
             report.differences += 1
     except Exception:
         report.errors += 1
+
+
+@dataclass
+class Runtime:
+    native: object
+    evidence: int = 0
+    schedules: int = 0
+    decisions: int = 0
+    mothers: int = 0
+    fallbacks: int = 0
+    cycles: int = 0
+
+
+_runtime = ContextVar("agh_native_runtime", default=None)
+
+
+@contextmanager
+def rust_runtime():
+    """Select native pure computations for this context, never worker authorization."""
+    try:
+        import agh_evidence
+        native = agh_evidence if getattr(agh_evidence, "API_VERSION", None) == 1 else None
+    except (ImportError, OSError):
+        native = None
+    status = Runtime(native)
+    token = _runtime.set(status)
+    try:
+        yield status
+    finally:
+        _runtime.reset(token)
+
+
+def dispatch(kind, *args):
+    status = _runtime.get()
+    if status is None or _active.get() is not None:
+        return None
+    if status.native is None:
+        status.fallbacks += 1
+        return None
+    try:
+        if kind == "evidence":
+            from .decision_single import VerifiedClaim
+            from .hive_evidence import EvidenceCandidate, EvidenceVerdict
+
+            values, conflicts = status.native.aggregate(args[0], VerifiedClaim, EvidenceCandidate, EvidenceVerdict)
+            if type(values) is not dict or type(conflicts) is not tuple or values.keys() & set(conflicts):
+                raise ValueError("invalid evidence response")
+            status.evidence += 1
+            return values, conflicts
+        if kind == "decision":
+            task, values, conflicts = args
+            options = [(o.option_id, [(r.claim_key, r.text) for r in o.requirements]) for o in task.options]
+            choice, reason = status.native.decision(list(task.required_claim_keys), options, values, bool(conflicts))
+            if type(reason) is not str or (choice is not None and choice not in {o.option_id for o in task.options}):
+                raise ValueError("invalid decision response")
+            status.decisions += 1
+            return choice, reason
+        tasks = args[0]
+        ids = {a.id: i for i, a in enumerate(tasks)}
+        edges = [[ids[d] for d in a.depends_on] for a in tasks]
+        try:
+            indices = status.native.schedule(edges)
+        except ValueError as exc:
+            if str(exc) != "cyclic dependency":
+                raise
+            # Let the host independently confirm a cyclic input.
+            status.cycles += 1
+            return None
+        if len(indices) != len(tasks) or set(indices) != set(range(len(tasks))):
+            raise ValueError("invalid schedule")
+        levels = {}
+        previous = (-1, -1)
+        for i in indices:
+            level = 1 + max((levels[d] for d in edges[i]), default=-1)
+            if (level, i) <= previous:
+                raise ValueError("unstable schedule")
+            previous = level, i
+            levels[i] = level
+        status.schedules += 1
+        return tuple(tasks[i] for i in indices)
+    except Exception:
+        status.fallbacks += 1
+        status.native = None
+        return None
+
+
+def mother_result(task, accepted, reference):
+    active = _active.get()
+    status = _runtime.get()
+    if active is None and status is None:
+        return reference(task, accepted)
+    if active is not None:
+        native, report = active
+    else:
+        native, report = status.native, status
+    try:
+        from .decision_mother import MotherDecision
+        options = {name: i for i, name in enumerate(task.options)}
+        criteria = {name: i for i, name in enumerate(task.criteria)}
+        texts = {source.id: source.text for source in task.sources}
+        sources, agents, votes = {}, {}, []
+        for entry in accepted:
+            claim = entry.claim
+            if claim.stance not in ("support", "refute"):
+                raise ValueError("unexpected stance")
+            source = sources.setdefault(texts[claim.source_id], len(sources))
+            agent = agents.setdefault(entry.agent_id, len(agents))
+            votes.append((options[claim.option], criteria[claim.criterion], claim.stance == "support", source, agent))
+        choice, reason, gaps, conflicts = native.mother(len(options), len(criteria), votes)
+
+        def decode(cells):
+            return tuple((task.options[o], task.criteria[c]) for o, c in cells)
+
+        refs = tuple(dict.fromkeys(entry.id for entry in accepted))
+        result = MotherDecision("abstained" if choice is None else "decided",
+                                None if choice is None else task.options[choice],
+                                reason, refs, decode(gaps), decode(conflicts))
+        report.mothers += 1
+    except Exception:
+        if active is None:
+            report.fallbacks += 1
+            report.native = None
+        else:
+            report.errors += 1
+        return reference(task, accepted)
+    if active is None:
+        return result
+    expected = reference(task, accepted)
+    if result != expected:
+        report.differences += 1
+    return expected
