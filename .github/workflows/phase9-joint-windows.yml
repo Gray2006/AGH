@@ -1,0 +1,34 @@
+name: Phase 9 isolated joint Windows validation
+on:
+  push:
+    branches: [verify/phase9-joint-windows]
+permissions:
+  contents: read
+jobs:
+  windows-joint:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          architecture: x64
+      - name: Verify exact wheels then resolve and test installed joint stack
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          python run_windows_joint.py --check-only
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python run_windows_joint.py --receipt-dir (Join-Path $env:RUNNER_TEMP 'phase9-joint-receipts')
+          exit $LASTEXITCODE
+      - name: Preserve success or failure evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: phase9-joint-windows-receipts
+          path: ${{ runner.temp }}/phase9-joint-receipts/*
+          if-no-files-found: warn
+          retention-days: 7
