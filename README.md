@@ -14,18 +14,22 @@ Agent Gestalt Hierarchy · An open-source Python framework for multi-perspective
 [![Python 3.11+](https://img.shields.io/badge/Python-3.11%2B-3776AB)](pyproject.toml)
 [![MIT License](https://img.shields.io/badge/License-MIT-16856A)](LICENSE)
 
-[核心能力](#核心能力) · [快速开始](#快速开始) · [架构与实验](docs/gestalt-hive.md) · [接入指南](#两个方向的集成) · [证据与限制](docs/what-it-proves.md) · [更新记录](CHANGELOG.md) · [English](README.en.md)
+[零基础使用指南](docs/beginner-guide.md) · [核心能力](#核心能力) · [快速开始](#快速开始) · [架构与实验](docs/gestalt-hive.md) · [接入指南](#两个方向的集成) · [证据与限制](docs/what-it-proves.md) · [更新记录](CHANGELOG.md) · [English](README.en.md)
 
 </div>
 
-把同一问题交给相互独立的视角：邻近、相似、连续、闭合与图形/背景等格式塔读法。母体汇总各视角的信息，识别冲突与缺口，再针对未解决部分展开下一轮，而不是盲目投票。
+**AGH 是智能体推理与协作的证据治理框架。** 同一份材料由多个独立视角阅读，母体核对它们的冲突、共同缺口和依据，而不是简单让多个模型投票。
+
+> **独立视角 → 冲突与缺口 → 结构核验 → 预算治理 → 可追溯结论**
+
+[零基础使用指南](docs/beginner-guide.md) · [免费离线体验](docs/beginner-guide.md#agh-guide-4) · [MCP / AI 接入](docs/beginner-guide.md#agh-guide-6)
 
 ## 核心能力
 
-- **多视角理解与任务协同**：让独立视角提供互补的证据与异议，为单智能体多视角和多智能体分工提供基础。
-- **证据驱动的判断**：围绕契约、结构校验和可核对的出处进行聚合，保留不确定性与反例。
-- **可审计治理**：签名出处、预算预授权、哈希链日志、事件重放与风险分级，追踪每一步决策的依据与成本。
-- **可扩展接入**：提供 Python SDK、CLI、MCP 与模型适配器，支持外部系统调用 AGH，也支持 AGH 调用模型。
+- **格式塔多视角组织**：邻近、相似、连续、闭合和图形/背景等读法从同一材料建立互补视角。识别共同缺口和矛盾，而非把同样的意见重复计票。[蜂巢架构](docs/gestalt-hive.md)
+- **证据优先的协调与仲裁**：用契约、独立结构信号和可核对出处限制结论；未闭合问题继续核查，不把自报置信当真相。
+- **可审计的资源与风险治理**：预算先授权，事件进入哈希链，保留签名出处、失败样本和可重放记录。[证据与限制](docs/what-it-proves.md)
+- **双向集成**：提供 Python SDK、CLI、MCP 和模型适配器，既可让已有应用调用 AGH，也可由 AGH 在授权下调用模型。[接入指南](#两个方向的集成)
 
 > 状态：v5.16.0（开发候选）。链路与规则格子（零 token）已实现并测通；已完成小规模真实模型对照，**尚未证明普适质量收益**。
 > 数字与方法见 [docs/gestalt-hive.md](docs/gestalt-hive.md)，证据与负面结果见
@@ -78,11 +82,12 @@ agh quickstart
 人工干预、否决及接管仍可选；默认无需人工汇总。具备独立来源核验、证据持久化和回滚。
 上层接入 `agh.decision`，零 Token 机制演示 `agh decision-demo --route mother`。
 [架构及验收说明](docs/decision6.md)。真实模型留出对照仍在进行，不宣称达到 6.0.0。
+可选的本机 Rust 后端及结构化证据快速路径均不改变原默认：[研发说明](docs/experimental-native.md)。
 
 ## 蜂巢链路：几种读法对照
 
 ```bash
-python -m agh hive --case gc-02 --rounds 3     # 看一格一格读了什么、怎么合的
+python -m agh hive --corpus V2 --rounds 3     # 看一格一格读了什么、怎么合的
 python -m agh hive --compare --union           # 蜂巢 vs 纯并集 vs 无视角单读
 python -m agh hive --compare --votes           # 加上多数投票与全票基线
 ```

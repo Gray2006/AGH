@@ -1,0 +1,77 @@
+name: Phase 8 independent Windows native verification
+on:
+  push:
+    branches: ["verify/phase8-native-windows"]
+permissions:
+  contents: read
+jobs:
+  native-windows:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    env:
+      AGH_REQUIRE_NATIVE_BINARY: "1"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          architecture: x64
+      - name: Build exact dependency-free Rust worker
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          if ($env:RUNNER_ARCH -ne 'X64') { throw 'Windows x64 runner required' }
+          New-Item -ItemType Directory -Force receipts | Out-Null
+          rustup toolchain install 1.101.0-x86_64-pc-windows-msvc --profile minimal --no-self-update
+          if ($LASTEXITCODE -ne 0) { throw 'Rust toolchain provisioning failed' }
+          rustc +1.101.0-x86_64-pc-windows-msvc --version | Tee-Object receipts/rust-version.txt
+          cargo +1.101.0-x86_64-pc-windows-msvc test --locked --offline 2>&1 | Tee-Object receipts/rust-test.txt
+          if ($LASTEXITCODE -ne 0) { throw 'Rust tests failed' }
+          cargo +1.101.0-x86_64-pc-windows-msvc build --release --locked --offline 2>&1 | Tee-Object receipts/rust-build.txt
+          if ($LASTEXITCODE -ne 0) { throw 'Rust build failed' }
+          $binary = (Resolve-Path target/release/agh-decision-kernel.exe).Path
+          "AGH_TEST_NATIVE_BINARY=$binary" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+          (Get-FileHash -Algorithm SHA256 $binary).Hash.ToLowerInvariant() | Out-File receipts/worker-sha256.txt -Encoding utf8
+      - name: Build and install the actual package with normal resolver
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          python -m pip install build
+          if ($LASTEXITCODE -ne 0) { throw 'build dependencies failed' }
+          python -m build --wheel
+          if ($LASTEXITCODE -ne 0) { throw 'wheel build failed' }
+          $wheels = @(Get-ChildItem dist/*.whl)
+          if ($wheels.Count -ne 1) { throw 'exactly one candidate wheel required' }
+          $wheel = $wheels[0].FullName
+          python -m venv "$env:RUNNER_TEMP/agh-phase8-verify"
+          if ($LASTEXITCODE -ne 0) { throw 'venv failed' }
+          $py = "$env:RUNNER_TEMP/agh-phase8-verify/Scripts/python.exe"
+          & $py -m pip install $wheel pytest==9.2.0
+          if ($LASTEXITCODE -ne 0) { throw 'normal resolver failed' }
+          & $py -m pip check | Tee-Object receipts/pip-check.txt
+          if ($LASTEXITCODE -ne 0) { throw 'dependency conflict' }
+          (Get-FileHash -Algorithm SHA256 $wheel).Hash.ToLowerInvariant() | Out-File receipts/wheel-sha256.txt -Encoding utf8
+          $cases = "$env:RUNNER_TEMP/agh-phase8-cases"
+          New-Item -ItemType Directory -Force $cases | Out-Null
+          Copy-Item tests/test_experimental_backend.py, tests/test_decision_bound.py -Destination $cases
+      - name: Verify installed Windows native dispatch, typed refusal and fault fallback
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $py = "$env:RUNNER_TEMP/agh-phase8-verify/Scripts/python.exe"
+          $out = (Resolve-Path receipts).Path
+          Set-Location "$env:RUNNER_TEMP/agh-phase8-cases"
+          & $py -c "import agh,os,struct,sys; from pathlib import Path; assert os.name=='nt' and struct.calcsize('P')==8; assert Path(agh.__file__).is_relative_to(Path(sys.prefix)); print(sys.version,agh.__file__)"
+          if ($LASTEXITCODE -ne 0) { throw 'test did not use installed Windows x64 wheel' }
+          & $py -m pytest -q --junitxml="$out/results.xml" 2>&1 | Tee-Object "$out/python-test.txt"
+          if ($LASTEXITCODE -ne 0) { throw 'actual native Python tests failed' }
+          & $py -c "import sys,xml.etree.ElementTree as ET; suites=ET.parse(sys.argv[1]).getroot().findall('testsuite'); assert suites; assert sum(len(s.findall('testcase')) for s in suites)==24; assert sum(int(s.get('tests','0')) for s in suites)==39; assert not any(int(s.get(k,'0')) for s in suites for k in ('skipped','failures','errors')); assert not any(c.find(k) is not None for s in suites for c in s.findall('testcase') for k in ('skipped','failure','error')); print('24 test cases plus 15 successful subtests; 0 skipped; native dispatch assertions executed')" "$out/results.xml" | Tee-Object "$out/verified-result.txt"
+          if ($LASTEXITCODE -ne 0) { throw 'missing test, skip or error' }
+          $env:GITHUB_SHA | Out-File "$out/commit.txt" -Encoding utf8
+      - uses: actions/upload-artifact@v4
+        with:
+          name: agh-phase8-windows-native-receipts
+          path: receipts/
+          if-no-files-found: error

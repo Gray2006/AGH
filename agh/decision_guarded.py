@@ -15,6 +15,7 @@ from typing import Any, Literal
 
 from .decision import DecisionProblem, RelationVerifier, run_mother_model_decision, run_single_model_decision
 from .decision_coverage import CoverageEvidence, CoverageReview, audit_source_coverage
+from .decision_gap_followup import GapFollowupPolicy
 from .decision_model import DecisionModel
 from .decision_mother import MotherConfig, MotherControl, MotherPlanner, MotherReport, verify_mother_report
 from .decision_single import (
@@ -22,10 +23,19 @@ from .decision_single import (
     DecisionControl,
     HumanIntervention,
     Perspective,
+    SingleDecisionAttempt,
     SingleDecisionConfig,
     SingleDecisionReport,
+    TokenUsage,
+    VerifiedClaim,
+    _decision_state,
+    _evidence_state,
+    _missing_for,
+    _possible,
+    _supported,
 )
 from .eventlog import EventLog, LogTampered, state_digest
+from .hive_evidence import EvidenceCandidate, EvidenceVerdict
 
 
 @dataclass(frozen=True)
@@ -89,19 +99,158 @@ def verify_guarded_log(log: EventLog, problem: DecisionProblem, report: GuardedD
         return False
 
 
+_MAX_SINGLE_RECHECK_ATTEMPTS = 1024
+_MAX_SINGLE_RECHECK_DIGESTS = 65_536
+
+
+def _lower_sha(value: object) -> bool:
+    return type(value) is str and len(value) == 64 and all(c in "0123456789abcdef" for c in value)
+
+
+def _single_route_recheckable(
+    problem: DecisionProblem, raw: SingleDecisionReport, option_id: str,
+) -> bool:
+    """Replay recorded single-route structural closure before any new probes.
+
+    The legacy single report does not contain its config or the full declared
+    perspectives. This verifies the universal minimum, actual recorded usage
+    sum, evidence attribution and decision fields, not provider truth or the
+    host's original configured budget. Anchored trace feedback additionally
+    validates the original opened config and frozen perspectives.
+    """
+    if (
+        type(raw) is not SingleDecisionReport
+        or raw.status != "decided"
+        or raw.option_id != option_id
+        or raw.agent_id != "single-model"
+        or raw.reason not in ("unique independently verified option",
+                              "unique independently verified option after bounded follow-up")
+        or raw.budget_valid is not True
+        or type(raw.unknown_usage) is not int or raw.unknown_usage != 0
+        or type(raw.known_tokens) is not int or raw.known_tokens < 0
+        or raw.intervention is not None
+        or type(raw.attempts) is not tuple
+        or not 2 <= len(raw.attempts) <= _MAX_SINGLE_RECHECK_ATTEMPTS
+        or type(raw.verified_evidence) is not tuple
+    ):
+        return False
+    task = problem.single_task()
+    options, sources = set(dict(problem.options)), dict(problem.sources)
+    keys = set(task.evidence_keys)
+    max_relations = len(keys) * len(sources) * 2
+    if not 1 <= len(raw.verified_evidence) <= max_relations:
+        return False
+    accepted: dict[str, VerifiedClaim] = {}
+    for item in raw.verified_evidence:
+        if type(item) is not VerifiedClaim or type(item.candidate) is not EvidenceCandidate:
+            return False
+        claim, verdict = item.candidate, item.verdict
+        if (
+            type(verdict) is not EvidenceVerdict or verdict.status != "accept"
+            or type(claim.claim_key) is not str or claim.claim_key not in keys
+            or type(claim.text) is not str or claim.text not in ("support", "refute")
+            or type(claim.source_ref) is not str or claim.source_ref not in sources
+            # The guarded single-model adapter records the exact source, not
+            # an arbitrary forged quote or an unrelated relationship.
+            or type(claim.evidence_text) is not str or claim.evidence_text != sources[claim.source_ref]
+        ):
+            return False
+        digest = claim.digest
+        if digest in accepted:
+            return False
+        accepted[digest] = item
+    seen_views: set[str] = set()
+    seen_verdicts: dict[str, str] = {}
+    accepted_order: dict[str, None] = {}
+    total = completed = digest_count = 0
+    for i, attempt in enumerate(raw.attempts):
+        if (
+            type(attempt) is not SingleDecisionAttempt
+            or type(attempt.perspective) is not str or not attempt.perspective.strip()
+            or attempt.perspective in seen_views
+            or type(attempt.dispatched) is not bool
+            or type(attempt.summary) is not str
+            or (attempt.issue is not None and (type(attempt.issue) is not str or not attempt.issue.strip()))
+            or (attempt.option_id is not None and (
+                type(attempt.option_id) is not str or attempt.option_id not in options
+            ))
+            or type(attempt.reported_missing) is not tuple
+            or len(attempt.reported_missing) > len(keys)
+            or any(type(key) is not str or key not in keys for key in attempt.reported_missing)
+            or len(set(attempt.reported_missing)) != len(attempt.reported_missing)
+        ):
+            return False
+        seen_views.add(attempt.perspective)
+        if attempt.dispatched:
+            use = attempt.usage
+            if (
+                type(use) is not TokenUsage
+                or type(use.prompt_tokens) is not int or use.prompt_tokens < 0
+                or type(use.completion_tokens) is not int or use.completion_tokens < 0
+            ):
+                return False
+            total += use.total_tokens
+            completed += int(attempt.issue is None)
+        elif (
+            i != len(raw.attempts) - 1 or attempt.usage is not None
+            or attempt.issue is None or attempt.option_id is not None
+        ):
+            return False
+        current: set[str] = set()
+        for status, digests in (
+            ("accept", attempt.verified_digests),
+            ("reject", attempt.rejected_digests),
+            ("unresolved", attempt.unresolved_digests),
+        ):
+            if type(digests) is not tuple or len(digests) > max_relations:
+                return False
+            digest_count += len(digests)
+            if digest_count > _MAX_SINGLE_RECHECK_DIGESTS:
+                return False
+            if digests and (not attempt.dispatched or attempt.issue is not None):
+                return False
+            for digest in digests:
+                if not _lower_sha(digest) or digest in current:
+                    return False
+                current.add(digest)
+                if digest in seen_verdicts and seen_verdicts[digest] != status:
+                    return False
+                seen_verdicts[digest] = status
+                if status == "accept":
+                    if digest not in accepted:
+                        return False
+                    accepted_order[digest] = None
+                elif digest in accepted:
+                    return False
+    if completed < 2 or total != raw.known_tokens or tuple(accepted_order) != tuple(accepted):
+        return False
+    values, conflicts = _evidence_state(accepted)
+    choice, _reason = _decision_state(task, values, conflicts)
+    return (
+        choice == option_id
+        and raw.missing_keys == _missing_for(task, values)
+        and raw.conflict_keys == conflicts
+        and raw.possible_options == tuple(o.option_id for o in task.options if _possible(o, values))
+        and raw.supported_options == tuple(o.option_id for o in task.options if _supported(o, values))
+    )
+
+
 def _route_recheckable(
     problem: DecisionProblem, raw: SingleDecisionReport | MotherReport, option_id: str,
 ) -> bool:
     """Use the same raw-route gate before issuing and when replaying closure."""
-    if isinstance(raw, SingleDecisionReport):
+    try:
+        if type(problem) is not DecisionProblem or type(option_id) is not str or option_id not in dict(problem.options):
+            return False
+        if isinstance(raw, SingleDecisionReport):
+            return _single_route_recheckable(problem, raw, option_id)
         return (
-            raw.status == "decided" and raw.option_id == option_id
-            and raw.budget_valid and raw.unknown_usage == 0 and raw.intervention is None
+            type(raw) is MotherReport
+            and raw.decision.status == "decided" and raw.decision.option == option_id
+            and verify_mother_report(problem.mother_task(), raw)
         )
-    return (
-        raw.decision.status == "decided" and raw.decision.option == option_id
-        and verify_mother_report(problem.mother_task(), raw)
-    )
+    except (TypeError, ValueError, AttributeError, KeyError, OverflowError):
+        return False
 
 
 def recheck_guarded_choice(
@@ -117,7 +266,12 @@ def recheck_guarded_choice(
     """
     if not callable(coverage_verifier) or type(max_probes) is not int or max_probes < 0:
         raise ValueError("invalid recheck verifier or budget")
-    if report.status != "decided" or report.option_id is None or report.final_intervention is not None:
+    if (
+        type(report) is not GuardedDecisionReport
+        or report.status != "decided" or type(report.option_id) is not str
+        or report.final_intervention is not None
+        or type(report.coverage) is not CoverageReview
+    ):
         return False
     raw = report.raw
     if not _route_recheckable(problem, raw, report.option_id):
@@ -208,6 +362,7 @@ def run_guarded_single_decision(
     config: SingleDecisionConfig | None = None,
     perspectives: Sequence[Perspective] = DEFAULT_PERSPECTIVES,
     control: DecisionControl | None = None, log: EventLog | None = None, seed: int = 17,
+    gap_followup: GapFollowupPolicy | None = None,
 ) -> GuardedDecisionReport:
     """Run one model route and a bounded host-only final coverage scan.
 
@@ -219,7 +374,8 @@ def run_guarded_single_decision(
     """
     _validate(verifier, coverage_verifier, max_probes)
     raw = run_single_model_decision(problem, model, verifier, config=config,
-                                    perspectives=perspectives, control=control, log=log, seed=seed)
+                                    perspectives=perspectives, control=control, log=log, seed=seed,
+                                    gap_followup=gap_followup)
     return _record_final(problem, _finish(problem, raw, coverage_verifier, max_probes, control), log)
 
 

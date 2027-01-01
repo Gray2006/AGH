@@ -10,9 +10,10 @@ from __future__ import annotations
 
 import json
 from collections.abc import Callable, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 from typing import Literal
 
+from .decision_gap_followup import GapFollowupPolicy, gap_hint
 from .decision_model import DecisionModel
 from .decision_mother import (
     ChildAssignment,
@@ -43,7 +44,7 @@ from .decision_single import (
     TokenUsage,
     run_single_decision,
 )
-from .eventlog import EventLog
+from .eventlog import EventLog, state_digest
 from .hive_evidence import EvidenceCandidate, EvidenceVerdict
 
 RelationVerifier = Callable[[str, str, str, str, str], bool | None]
@@ -116,47 +117,94 @@ def _verdict(
 class _SingleModelAgent:
     name = "single-model"
 
-    def __init__(self, problem: DecisionProblem, model: DecisionModel, seed: int, fallback_budget: int):
+    def __init__(
+        self, problem: DecisionProblem, model: DecisionModel, seed: int, fallback_budget: int,
+        *, policy: GapFollowupPolicy | None = None, config: SingleDecisionConfig | None = None,
+    ):
         self.problem, self.model, self.seed, self.fallback_budget = problem, model, seed, fallback_budget
         self.calls = 0
+        self.policy, self.config = policy, config
+        self.unguided_completed = 0
+        self.guided_preflights = 0
+        self.guided_dispatches = 0
 
     def read(
         self, task: SingleDecisionTask, perspective: Perspective,
         context: DecisionContext, max_tokens: int | None,
     ) -> PerspectiveReading:
-        # Focus additional perspectives using observed gaps, not answer labels.
+        # Default unchanged. In the experimental path, establish the entire
+        # required minimum with unguided views first. Later host slot-state
+        # hints are proposal retrieval, never new independent proof.
         focus = perspective.instruction
-        if context.missing_keys and self.calls:
-            focus += " Inspect unresolved criteria: " + ", ".join(context.missing_keys) + "."
-        if context.conflict_keys:
-            focus += " Inspect conflicting claims: " + ", ".join(context.conflict_keys) + "."
+        hint = ""
+        hint_counts = {"included": 0, "omitted": 0}
+        if self.policy is None:
+            if context.missing_keys and self.calls:
+                focus += " Inspect unresolved criteria: " + ", ".join(context.missing_keys) + "."
+            if context.conflict_keys:
+                focus += " Inspect conflicting claims: " + ", ".join(context.conflict_keys) + "."
+        else:
+            assert self.config is not None
+            if self.unguided_completed >= self.config.min_views:
+                hint, hint_counts = gap_hint(task, context, self.policy)
+                focus += hint
         sources = dict(self.problem.sources)
         result = self.model.assess(
             task.question, dict(self.problem.options), dict(self.problem.criteria), sources,
             focus, budget=self.fallback_budget if max_tokens is None else max_tokens, seed=self.seed + self.calls,
         )
         self.calls += 1
+        if self.policy is not None:
+            self.guided_preflights += int(bool(hint))
+            self.guided_dispatches += int(bool(hint) and result.dispatched)
+            self.model.records[-1]["gap_followup"] = {
+                "applied": bool(hint), "role": "assisted_proposal" if hint else "unguided_view",
+                "hint_chars": len(hint), **hint_counts,
+            }
         if not result.dispatched:
             raise BudgetUnavailable(result.error or "no dispatch")
         usage = None if result.tokens is None else TokenUsage(result.prompt_tokens, result.completion_tokens)  # type: ignore[arg-type]
         if result.error:
             return PerspectiveReading(None, summary=result.error, usage=usage, error=result.error)
-        return PerspectiveReading(
+        reading = PerspectiveReading(
             result.choice,
             tuple(EvidenceCandidate(r.stance, r.source_ref, sources[r.source_ref], f"{r.option}:{r.criterion}")
                   for r in result.relations),
             usage=usage,
         )
+        if self.policy is not None and not hint:
+            # Conservative mirror of the original entry's successful-view
+            # envelope, including unknown/overbudget usage and evidence length.
+            # A failed or oversized reading cannot unlock guided reads.
+            cfg = self.config
+            assert cfg is not None
+            if (
+                usage is not None and (max_tokens is None or usage.total_tokens <= max_tokens)
+                and len(reading.evidence) <= cfg.max_evidence_per_view
+                and all(
+                    len(value) <= cfg.max_candidate_chars
+                    for candidate in reading.evidence
+                    for value in (candidate.claim_key, candidate.text, candidate.source_ref, candidate.evidence_text)
+                )
+            ):
+                self.unguided_completed += 1
+        return reading
 
 
 def run_single_model_decision(
     problem: DecisionProblem, model: DecisionModel, verifier: RelationVerifier, *,
     config: SingleDecisionConfig | None = None, perspectives: Sequence[Perspective] = DEFAULT_PERSPECTIVES,
     control: DecisionControl | None = None, log: EventLog | None = None, seed: int = 17,
+    gap_followup: GapFollowupPolicy | None = None,
 ) -> SingleDecisionReport:
     """One model agent, several distinct reads, independently verified decision."""
     if not callable(verifier):
         raise ValueError("independent verifier required")
+    if gap_followup is not None and (
+        type(gap_followup) is not GapFollowupPolicy or type(model) is not DecisionModel
+        or (config is not None and type(config) is not SingleDecisionConfig)
+    ):
+        raise ValueError("explicit GapFollowupPolicy and standard model/config required")
 
     def accept(candidate: EvidenceCandidate) -> EvidenceVerdict:
         option, sep, criterion = candidate.claim_key.partition(":")
@@ -169,10 +217,21 @@ def run_single_model_decision(
         return EvidenceVerdict(status, "host relation verifier verdict", "host-relation-verifier")
 
     cfg = config or SingleDecisionConfig(followup_on_untrusted_signals=False)
-    agent = _SingleModelAgent(problem, model, seed, cfg.max_tokens or 4096)
-    return run_single_decision(
+    agent = _SingleModelAgent(problem, model, seed, cfg.max_tokens or 4096, policy=gap_followup, config=cfg)
+    report = run_single_decision(
         problem.single_task(), agent, verifier=accept, perspectives=perspectives, config=cfg, control=control, log=log
     )
+    if gap_followup is not None and log is not None:
+        # Experimental aided traces intentionally do NOT match the existing
+        # contiguous anchored-feedback contract. A distinct future validated
+        # policy-binding replay is required before automatic route learning.
+        log.append("decision.single.gap_followup.experimental", {
+            "policy_digest": state_digest(asdict(gap_followup)),
+            "unguided_completed": agent.unguided_completed,
+            "guided_preflights": agent.guided_preflights,
+            "guided_dispatches": agent.guided_dispatches,
+        })
+    return report
 
 
 def _planner(

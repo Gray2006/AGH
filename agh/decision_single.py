@@ -10,7 +10,7 @@ trusted host code receives the intervention control.
 from __future__ import annotations
 
 from collections import Counter
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import asdict, dataclass, field
 from threading import Lock
 from typing import Any, Literal, Protocol
@@ -405,6 +405,8 @@ def run_single_decision(
     config: SingleDecisionConfig | None = None,
     control: DecisionControl | None = None,
     log: EventLog | None = None,
+    experimental_verified_evaluator: Callable[[SingleDecisionTask, dict[str, VerifiedClaim]], dict[str, Any] | None]
+    | None = None,
 ) -> SingleDecisionReport:
     """Sequentially gather distinct views and decide only from verified facts.
 
@@ -446,13 +448,22 @@ def run_single_decision(
         status: DecisionStatus, option_id: str | None, reason: str,
         intervention: HumanIntervention | None = None,
     ) -> SingleDecisionReport:
-        values, conflicts = _evidence_state(accepted)
+        result = (
+            experimental_verified_evaluator(task, accepted) if experimental_verified_evaluator is not None else None
+        )
+        if result is None:
+            values, conflicts = _evidence_state(accepted)
+            missing = _missing_for(task, values)
+            possible = tuple(o.option_id for o in task.options if _possible(o, values))
+            supported = tuple(o.option_id for o in task.options if _supported(o, values))
+        else:
+            conflicts, missing = result["conflicts"], result["missing"]
+            possible, supported = result["possible"], result["supported"]
         report = SingleDecisionReport(
             status, option_id, reason, agent.name, tuple(attempts),
-            tuple(accepted.values()), _missing_for(task, values), conflicts,
+            tuple(accepted.values()), missing, conflicts,
             known_tokens, unknown_usage, budget_valid,
-            tuple(o.option_id for o in task.options if _possible(o, values)),
-            tuple(o.option_id for o in task.options if _supported(o, values)),
+            possible, supported,
             intervention,
         )
         if log is not None:
@@ -497,11 +508,18 @@ def run_single_decision(
         if remaining is not None and remaining <= 0:
             reason = "token budget exhausted"
             break
-        values, conflicts = _evidence_state(accepted)
+        result = (
+            experimental_verified_evaluator(task, accepted) if experimental_verified_evaluator is not None else None
+        )
+        if result is None:
+            values, conflicts = _evidence_state(accepted)
+            missing_context = _missing_for(task, values)
+        else:
+            values, conflicts, missing_context = result["values"], result["conflicts"], result["missing"]
         # Never forward a contradictory claim as settled context.
         context = DecisionContext(
             tuple(claim.candidate for claim in accepted.values() if claim.candidate.claim_key in values),
-            _missing_for(task, values), conflicts,
+            missing_context, conflicts,
         )
         reading: PerspectiveReading | None = None
         issue: str | None = None
@@ -595,8 +613,15 @@ def run_single_decision(
             reason = "adapter preflight prevented further dispatch"
             break
 
-        values, conflicts = _evidence_state(accepted)
-        ready_option, reason = _decision_state(task, values, conflicts)
+        result = (
+            experimental_verified_evaluator(task, accepted) if experimental_verified_evaluator is not None else None
+        )
+        if result is None:
+            values, conflicts = _evidence_state(accepted)
+            ready_option, reason = _decision_state(task, values, conflicts)
+        else:
+            values, conflicts = result["values"], result["conflicts"]
+            ready_option, reason = result["decision"]
         if ready_option is not None:
             completed_views = sum(a.dispatched and a.issue is None for a in attempts)
             if completed_views < policy.min_views:

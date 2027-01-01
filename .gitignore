@@ -39,3 +39,6 @@ site/
 agh-quickstart/
 
 examples/out/
+
+# Optional locally built Rust worker; never commit a generated executable.
+/target/

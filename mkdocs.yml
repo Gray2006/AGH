@@ -9,6 +9,7 @@ theme:
     - content.code.copy
 nav:
   - 首页: index.md
+  - 零基础使用指南: beginner-guide.md
   - 项目自审: what-it-proves.md
   - 研究记录: research.md
   - Research notes: research.en.md
@@ -23,6 +24,7 @@ nav:
   - 自适应认知与证据学习: cognitive-516.md
   - 6.0.0 验收路线: roadmap-6.md
   - 双路线自主决策（研发）: decision6.md
+  - 可选原生后端与结构化证据（研发）: experimental-native.md
   - M0 实现: M0-implementation.md
   - NATS 验证: verification-nats.md
   - 引用核验: verification-references.md

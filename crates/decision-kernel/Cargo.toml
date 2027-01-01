@@ -1,0 +1,12 @@
+[package]
+name = "agh-decision-kernel-prototype"
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+description = "Independent, bounded, read-only AGH single-decision evaluation prototype"
+[lib]
+name = "agh_decision_kernel"
+path = "src/lib.rs"
+[[bin]]
+name = "agh-decision-kernel"
+path = "src/main.rs"

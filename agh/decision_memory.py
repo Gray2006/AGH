@@ -92,6 +92,59 @@ class EvidenceInput:
         return _digest("agh.decision.evidence/1", *self._metadata())
 
 
+class _BatchIdentityCache:
+    """Operation-local canonical memoization for explicit isolated experiments.
+
+    No alternative serializer/hash, no persisted state, no verifier result
+    caching. Exact built-in strings only; subclasses follow the old path.
+    Capacity and per-component limits bound transient retained references.
+    """
+
+    def __init__(self) -> None:
+        self._digests: dict[tuple[str, ...], str] = {}
+
+    def digest(self, domain: str, *parts: str) -> str:
+        if type(domain) is not str or any(type(part) is not str or len(part) > 512 for part in parts):
+            return _digest(domain, *parts)
+        key = (domain, *parts)
+        prior = self._digests.get(key)
+        if prior is not None:
+            return prior
+        result = _digest(domain, *parts)
+        if len(self._digests) < 8192:
+            self._digests[key] = result
+        return result
+
+    @staticmethod
+    def supports(candidate: EvidenceInput) -> bool:
+        return type(candidate) is EvidenceInput and all(
+            type(getattr(candidate, field)) is str
+            for field in (
+                "claim_key", "value", "source_id", "source_version",
+                "source_digest", "evidence_digest", "producer_id",
+            )
+        )
+
+    def identity(self, candidate: EvidenceInput) -> tuple[tuple[str, ...], str]:
+        # Read the current frozen fields each time. Do not reuse an object's
+        # identity snapshot across callbacks; external callbacks stay intact.
+        if not self.supports(candidate):
+            return candidate._metadata(), candidate.evidence_id
+        meta = (
+            self.digest("claim-key", candidate.claim_key),
+            self.digest("claim-value", candidate.value),
+            self.digest("source-id", candidate.source_id),
+            self.digest("source-version", candidate.source_version),
+            candidate.source_digest,
+            candidate.evidence_digest,
+            self.digest("actor", candidate.producer_id),
+        )
+        return meta, self.digest("agh.decision.evidence/1", *meta)
+
+    def clear(self) -> None:
+        self._digests.clear()
+
+
 @dataclass(frozen=True)
 class ReviewVerdict:
     status: Literal["accept", "reject", "unresolved"]
@@ -330,14 +383,21 @@ class DecisionMemory:
     @staticmethod
     def _prepare_review(
         candidate: EvidenceInput, reviewer_id: str, verifier: Callable[[EvidenceInput], ReviewVerdict],
+        *, _identity_cache: _BatchIdentityCache | None = None,
     ) -> tuple[str, tuple[str, ...], str, str, str]:
         if not isinstance(candidate, EvidenceInput):
             raise TypeError("EvidenceInput required")
-        reviewer = _digest("actor", _text(reviewer_id))
-        metadata = candidate._metadata()
-        if reviewer == metadata[-1] or reviewer_id.strip() == candidate.producer_id.strip():
-            raise ValueError("producer cannot review own evidence")
-        eid = candidate.evidence_id
+        if _identity_cache is None or not _identity_cache.supports(candidate):
+            reviewer = _digest("actor", _text(reviewer_id))
+            metadata = candidate._metadata()
+            if reviewer == metadata[-1] or reviewer_id.strip() == candidate.producer_id.strip():
+                raise ValueError("producer cannot review own evidence")
+            eid = candidate.evidence_id
+        else:
+            reviewer = _identity_cache.digest("actor", _text(reviewer_id))
+            metadata, eid = _identity_cache.identity(candidate)
+            if reviewer == metadata[-1] or reviewer_id.strip() == candidate.producer_id.strip():
+                raise ValueError("producer cannot review own evidence")
         # Run potentially expensive callbacks with no SQLite write lock held.
         verdict = verifier(candidate)
         if not isinstance(verdict, ReviewVerdict) or verdict.candidate_id != eid:
@@ -398,6 +458,7 @@ class DecisionMemory:
     def review_verified_batch(
         self, candidates: tuple[EvidenceInput, ...], *,
         reviewer_id: str, verifier: Callable[[EvidenceInput], ReviewVerdict],
+        experimental_cached_identity: bool = False,
     ) -> tuple[EvidenceReceipt, ...]:
         """Recheck an entire affirmative evidence set, then commit it atomically.
 
@@ -407,21 +468,42 @@ class DecisionMemory:
         revocation and conflict quarantine rules still apply. Callbacks run
         before the transaction; the host must provide a stable source snapshot
         and is responsible for any side effects of its callbacks.
+
+        experimental_cached_identity is an opt-in, bounded experiment on
+        canonical identity derivation; defaults to the original implementation.
         """
         if not isinstance(candidates, tuple) or len(candidates) > _MAX_REVIEW_BATCH:
             raise ValueError("bounded evidence batch required")
         if any(not isinstance(c, EvidenceInput) for c in candidates):
             raise TypeError("EvidenceInput required")
-        ids = tuple(c.evidence_id for c in candidates)
-        if len(set(ids)) != len(ids):
-            raise ValueError("duplicate evidence in batch")
-        _text(reviewer_id)
-        prepared = []
-        for candidate in candidates:
-            item = self._prepare_review(candidate, reviewer_id, verifier)
-            if item[-1] != "accepted":
-                raise ValueError("batch relation recheck did not confirm prior evidence")
-            prepared.append(item)
+        if type(experimental_cached_identity) is not bool:
+            raise TypeError("experimental_cached_identity must be bool")
+        # Nonstandard subclasses intentionally use the unchanged path. Do
+        # not allow a custom value's hashing/equality or overridden identity
+        # property to change the callback contract through memoization.
+        cache = _BatchIdentityCache() if (
+            experimental_cached_identity
+            and type(reviewer_id) is str
+            and all(_BatchIdentityCache.supports(c) for c in candidates)
+        ) else None
+        try:
+            ids = tuple(c.evidence_id for c in candidates) if cache is None else tuple(
+                cache.identity(c)[1] for c in candidates
+            )
+            if len(set(ids)) != len(ids):
+                raise ValueError("duplicate evidence in batch")
+            _text(reviewer_id)
+            prepared = []
+            for candidate in candidates:
+                item = self._prepare_review(candidate, reviewer_id, verifier) if cache is None else (
+                    self._prepare_review(candidate, reviewer_id, verifier, _identity_cache=cache)
+                )
+                if item[-1] != "accepted":
+                    raise ValueError("batch relation recheck did not confirm prior evidence")
+                prepared.append(item)
+        finally:
+            if cache is not None:
+                cache.clear()  # No transient raw strings retained during writes.
         if not prepared:
             return ()
         with self._transaction(write=True) as db:
