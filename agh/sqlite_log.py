@@ -5,6 +5,7 @@
 
 from __future__ import annotations
 
+import copy
 import json
 import sqlite3
 import time
@@ -12,7 +13,16 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
-from .eventlog import GENESIS, LogEntry, LogTampered, _entry_hash
+from .eventlog import (
+    GENESIS,
+    LogEntry,
+    LogTampered,
+    _bad_constant,
+    _check_field,
+    _entry_hash,
+    _unique_object,
+    _verified_entries,
+)
 
 
 class SqliteEventLog:
@@ -50,49 +60,65 @@ class SqliteEventLog:
         return int(row[0]) if row else 0
 
     def append(self, type_: str, payload: dict[str, Any]) -> LogEntry:
-        seq = self.size() + 1
-        ts = self._clock()
-        prev = self.last_hash()
-        digest = _entry_hash(seq, ts, type_, payload, prev)
-        self._conn.execute(
-            "INSERT INTO events (seq, ts, type, payload, prev_hash, hash) VALUES (?,?,?,?,?,?)",
-            (seq, ts, type_, json.dumps(payload, ensure_ascii=False, sort_keys=True), prev, digest),
-        )
-        self._conn.commit()
+        _check_field("type", type_)
+        _check_field("payload", payload)
+        payload = copy.deepcopy(payload)
+        encoded = json.dumps(payload, ensure_ascii=False, sort_keys=True, allow_nan=False)
+        # Acquire the database write reservation BEFORE reading the head.
+        # Independent processes / connections otherwise race on seq and prev.
+        with self._conn:
+            self._conn.execute("BEGIN IMMEDIATE")
+            count, tail = self._conn.execute("SELECT COUNT(*), COALESCE(MAX(seq),0) FROM events").fetchone()
+            if count != tail:
+                raise LogTampered("SQLite 日志序号存在缺口")
+            seq = tail + 1
+            ts = self._clock()
+            prev = self.last_hash()
+            digest = _entry_hash(seq, ts, type_, payload, prev)
+            self._conn.execute(
+                "INSERT INTO events (seq, ts, type, payload, prev_hash, hash) VALUES (?,?,?,?,?,?)",
+                (seq, ts, type_, encoded, prev, digest),
+            )
         return LogEntry(seq=seq, ts=ts, type=type_, payload=payload, prev_hash=prev, hash=digest)
 
+    def _stream(self):
+        rows = self._conn.execute("SELECT seq, ts, type, payload, prev_hash, hash FROM events ORDER BY seq")
+        for row in rows:
+            try:
+                payload = json.loads(row[3], object_pairs_hook=_unique_object, parse_constant=_bad_constant)
+                fields = {
+                    "seq": row[0],
+                    "ts": row[1],
+                    "type": row[2],
+                    "payload": payload,
+                    "prev_hash": row[4],
+                    "hash": row[5],
+                }
+                for key, value in fields.items():
+                    _check_field(key, value)
+                yield LogEntry(**fields)
+            except (ValueError, TypeError, KeyError) as exc:
+                raise LogTampered(f"SQLite 日志记录格式损坏：{exc}") from exc
+
     def read(self) -> list[LogEntry]:
-        rows = self._conn.execute(
-            "SELECT seq, ts, type, payload, prev_hash, hash FROM events ORDER BY seq"
-        ).fetchall()
-        return [
-            LogEntry(
-                seq=row[0], ts=row[1], type=row[2], payload=json.loads(row[3]),
-                prev_hash=row[4], hash=row[5],
-            )
-            for row in rows
-        ]
+        return list(self._stream())
 
     def verify(self) -> None:
-        prev = GENESIS
-        for index, entry in enumerate(self.read(), start=1):
-            if entry.seq != index:
-                raise LogTampered(f"序号断裂: 期望 {index}，得到 {entry.seq}")
-            if entry.prev_hash != prev:
-                raise LogTampered(f"链断裂于 seq={entry.seq}")
-            expected = _entry_hash(entry.seq, entry.ts, entry.type, entry.payload, entry.prev_hash)
-            if expected != entry.hash:
-                raise LogTampered(f"哈希不符 seq={entry.seq}")
-            prev = entry.hash
+        for _ in _verified_entries(self._stream()):
+            pass
 
     def head(self) -> str:
         return self.last_hash()
 
     def verify_against(self, expected_head: str, expected_size: int) -> None:
-        self.verify()
-        if self.size() != expected_size:
-            raise LogTampered(f"长度不符: 期望 {expected_size}，实际 {self.size()}")
-        if self.head() != expected_head:
+        count = 0
+        head = GENESIS
+        for entry in _verified_entries(self._stream()):
+            count += 1
+            head = entry.hash
+        if count != expected_size:
+            raise LogTampered(f"长度不符: 期望 {expected_size}，实际 {count}")
+        if head != expected_head:
             raise LogTampered("链头与外部记录不符")
 
 

@@ -5,7 +5,8 @@
 
 对骨架里的每个垂直移动节点，要求同时满足
 1. 该节点出现在 candidate.parts 里；
-2. candidate.content.edges（或签名里的 `a-b` 特征）里存在一条指向它的边。
+2. candidate.content.edges（或签名里的无歧义 `a-b` 特征）里存在一条骨架中真实存在、
+   且方向正确的边指向它。父节点可以是候选引用的上下文，不要求也在 parts 里。
 
 两个条件都可核对，且与评分里的结构距离互相牵制：硬塞节点会拉大结构距离。
 """
@@ -37,23 +38,34 @@ class StructuralVerifier:
         vertical_nodes = [m.node for m in skeleton.moves if m.vertical]
         if not vertical_nodes:
             return 0.0
+        if candidate.skeleton_id != skeleton.skeleton_id:
+            return 0.0
         parts = set(candidate.parts)
+        expected = set(skeleton.edges)
         edges: set[tuple[str, str]] = set()
-        for edge in candidate.content.get("edges", []) or []:
-            if isinstance(edge, (list, tuple)) and len(edge) == 2:
-                edges.add((str(edge[0]), str(edge[1])))
+        raw_edges = candidate.content.get("edges")
+        if isinstance(raw_edges, (list, tuple)):
+            for edge in raw_edges:
+                if (
+                    isinstance(edge, (list, tuple)) and len(edge) == 2
+                    and isinstance(edge[0], str) and isinstance(edge[1], str)
+                ):
+                    edges.add((edge[0], edge[1]))
+
+        # A hyphen in a node ID must not lead to arbitrary split-at-first
+        # interpretation. Accept a legacy feature only when its split is
+        # unambiguous among known nodes (explicit structured edges still work).
+        nodes = set(skeleton.nodes)
         for feature in candidate.signature.features:
-            if "-" in feature:
-                a, b = feature.split("-", 1)
-                edges.add((a, b))
-        supported = 0
-        for node in vertical_nodes:
-            if node not in parts:
-                continue
-            has_parent = any(b == node for _, b in edges)
-            if has_parent:
-                supported += 1
-        return supported / len(vertical_nodes)
+            splits = [
+                (feature[:i], feature[i + 1:])
+                for i, char in enumerate(feature)
+                if char == "-" and feature[:i] in nodes and feature[i + 1:] in nodes
+            ]
+            if len(splits) == 1:
+                edges.add(splits[0])
+        supported_nodes = {b for a, b in edges & expected if b in parts}
+        return sum(node in supported_nodes for node in vertical_nodes) / len(vertical_nodes)
 
 
 @dataclass(frozen=True)
@@ -93,10 +105,11 @@ class LlmJudgeVerifier:
         else:
             prompt = (
                 "判断候选重构是否用结构证据支持了这些垂直移动。只输出 JSON。\n"
+                f"骨架边：{json.dumps([list(e) for e in skeleton.edges], ensure_ascii=False)}\n"
                 f"垂直移动节点：{vertical}\n"
                 f"候选 parts：{list(candidate.parts)}\n"
                 f"候选 edges：{json.dumps(candidate.content.get('edges', []), ensure_ascii=False)}\n"
-                "规则：节点在 parts 里、且有边指向它，才算支持。\n"
+                "规则：节点在 parts 里、且存在骨架中的正确方向边指向它，才算支持。\n"
                 '输出：{"support": 0 到 1 的数}'
             )
         try:

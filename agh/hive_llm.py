@@ -11,6 +11,8 @@
 from __future__ import annotations
 
 import json
+import math
+import re
 from collections.abc import Callable
 from dataclasses import dataclass
 
@@ -64,16 +66,40 @@ def build_reading_prompt(material: str, frame: Frame) -> str:
     )
 
 
-def _as_str_tuple(data: dict, key: str, *, limit: int) -> tuple[str, ...]:
+def _grounded(material: str, value: str) -> bool:
+    """Literal witness; Latin short names must also respect identifier boundaries."""
+    start = r"(?<![A-Za-z0-9_])" if re.match(r"[A-Za-z0-9_]", value) else ""
+    end = r"(?![A-Za-z0-9_])" if re.search(r"[A-Za-z0-9_]$", value) else ""
+    return re.search(start + re.escape(value) + end, material) is not None
+
+
+def _feature_grounded(material: str, value: str) -> bool:
+    if _grounded(material, value):
+        return True
+    # Features may combine two literal witnesses with a hyphen. This validates
+    # names, not that the claimed relation itself is factually established.
+    for i, char in enumerate(value):
+        if char == "-":
+            left, right = value[:i].strip(), value[i + 1 :].strip()
+            if left and right and _grounded(material, left) and _grounded(material, right):
+                return True
+    return False
+
+
+def _as_str_tuple(data: dict, key: str, *, material: str, raw: str) -> tuple[str, ...]:
     value = data.get(key, [])
-    if value is None:
-        return ()
     if not isinstance(value, list):
-        raise ReadingError(f"{key} 必须是字符串数组，得到 {type(value).__name__}")
+        raise ReadingError(f"{key} 必须是字符串数组，得到 {type(value).__name__}", raw=raw)
+    check = _feature_grounded if key == "features" else _grounded
     out: list[str] = []
-    for item in value[:limit]:
-        text = str(item).strip()
-        if text and text not in out:
+    # Validate all items even past the output cap; no silent acceptance of bad shapes.
+    for item in value:
+        if not isinstance(item, str) or not item.strip():
+            raise ReadingError(f"{key} 必须只包含非空字符串", raw=raw)
+        text = item.strip()
+        if not check(material, text):
+            raise ReadingError(f"{key} 含有材料中没有的项", raw=raw)
+        if text not in out:
             out.append(text)
     return tuple(out)
 
@@ -87,26 +113,51 @@ class LlmHiveWorker:
     max_figure: int = 6
     max_gaps: int = 4
 
+    def __post_init__(self) -> None:
+        for name in ("max_figure", "max_gaps"):
+            value = getattr(self, name)
+            if type(value) is not int or value < 0:
+                raise ValueError(f"{name} must be a nonnegative integer")
+
     def read(self, material: str, frame: Frame) -> GestaltReading:
         raw = self.complete(build_reading_prompt(material, frame))
+        if not isinstance(raw, str):
+            raise ReadingError("模型必须返回字符串")
         data = _extract(raw)
         if not isinstance(data, dict):
             raise ReadingError("顶层必须是 JSON 对象", raw=raw)
-        closure = data.get("closure", 0.0)
+        required = {"figure", "closure"}
+        allowed = required | {"ground", "gaps", "features", "summary"}
+        if not required <= data.keys() or data.keys() - allowed:
+            raise ReadingError("缺少必需字段或出现了未知字段", raw=raw)
+        closure = data["closure"]
+        if isinstance(closure, bool) or not isinstance(closure, (float, int)):
+            raise ReadingError("closure 必须是有限数字", raw=raw)
         try:
             closure_value = float(closure)
-        except (TypeError, ValueError) as exc:
-            raise ReadingError(f"closure 不是数字：{closure!r}", raw=raw) from exc
+        except (OverflowError, ValueError) as exc:
+            raise ReadingError("closure 必须是有限数字", raw=raw) from exc
+        if not math.isfinite(closure_value):
+            raise ReadingError("closure 必须是有限数字", raw=raw)
+        figure = _as_str_tuple(data, "figure", material=material, raw=raw)
+        ground = _as_str_tuple(data, "ground", material=material, raw=raw)
+        if set(figure) & set(ground):
+            raise ReadingError("同一个项不能同时放入 figure 和 ground", raw=raw)
+        summary = data.get("summary", "")
+        if not isinstance(summary, str):
+            raise ReadingError("summary 必须是字符串", raw=raw)
         return GestaltReading(
             cell=self.name,
             frame=frame.name,
             principle=frame.principle,
-            figure=_as_str_tuple(data, "figure", limit=self.max_figure),
-            ground=_as_str_tuple(data, "ground", limit=self.max_figure),
-            gaps=_as_str_tuple(data, "gaps", limit=self.max_gaps),
+            figure=figure[: self.max_figure],
+            ground=ground[: self.max_figure],
+            gaps=_as_str_tuple(data, "gaps", material=material, raw=raw)[: self.max_gaps],
+            # Keep the documented legacy finite-value clamp; reject nonfinite
+            # or nonnumeric input instead of treating it as a closed reading.
             closure=min(1.0, max(0.0, closure_value)),
-            features=_as_str_tuple(data, "features", limit=12),
-            summary=str(data.get("summary", ""))[:400],
+            features=_as_str_tuple(data, "features", material=material, raw=raw)[:12],
+            summary=summary[:400],
         )
 
 

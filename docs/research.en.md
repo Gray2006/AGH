@@ -93,7 +93,7 @@ agh daemon --rounds 4 --benchmarks 6 --patience 2
 
 Each round: generate benchmarks → sharded + parameter evolution → calibration gate → write back to the frozen layer and rebuild the anchor; if calibration fails, the backup is restored and the write-back rolls back. Stops after `patience` rounds without improvement.
 
-- Rule-based mutations and local scoring only by default: **0 tokens**; `--llm-mutator --provider command-code --daily-budget 30000` enables model mutations with a hard token cap and stops when spent
+- Rule-based mutations and local scoring only by default: **0 tokens**; `--llm-mutator --provider command-code --daily-budget 30000` enables model mutations with a per-run soft cap on reported tokens; stops additional model calls when reached or usage becomes unknown (one request can overshoot)
 - `--no-write-back` iterates without touching disk
 - Write-back only touches `arena.weights` and `dissent_tau`
 

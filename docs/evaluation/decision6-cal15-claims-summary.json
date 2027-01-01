@@ -1,0 +1,445 @@
+{
+  "cases": 16,
+  "domain_counts": {
+    "git": 4,
+    "http": 4,
+    "python": 4,
+    "sqlite": 4
+  },
+  "full_frozen_holdout": false,
+  "limitations": [
+    "Synthetic decision scenarios backed by primary-document semantics, not real system observations.",
+    "Four technical domains only; cases are correlated within source-topic families.",
+    "The evidence verifier is a curated relation oracle for this dataset, not an independent general semantic verifier.",
+    "Model capacity diversity and second independent source collection must be reported outside this single-run summary."
+  ],
+  "major_release_gate_complete": false,
+  "models": {
+    "Qwen2.5-1.5B-Instruct-GGUF Q4_K_M 91cad511": {
+      "arms": {
+        "fixed": {
+          "accuracy": 0.75,
+          "attempts": 16,
+          "budget_violations_or_unknown": 0,
+          "citation_precision": 0.2857142857142857,
+          "conflict_cases": 1,
+          "conflict_detection_exact": 0.0,
+          "conflict_set_metrics": {
+            "f1": 0.0,
+            "fn": 1,
+            "fp": 0,
+            "precision": null,
+            "recall": 0.0,
+            "tp": 0
+          },
+          "decided_case_accuracy": 0.5,
+          "domain_accuracy": {
+            "python": 0.75
+          },
+          "failures": 0,
+          "false_closure": 0,
+          "gold_relations": 8,
+          "mean_actual_tokens": 1155.25,
+          "missing_cases": 1,
+          "missing_detection_exact": 0.0,
+          "missing_set_metrics": {
+            "f1": 0.4,
+            "fn": 0,
+            "fp": 3,
+            "precision": 0.25,
+            "recall": 1.0,
+            "tp": 1
+          },
+          "n": 4,
+          "rejected_claims": 10,
+          "relation_recall": 0.5,
+          "status_failures": 0,
+          "supported_conflict_reports": 4,
+          "supported_missing_reports": 4,
+          "total_known_tokens": 4621,
+          "unique_relation_precision_lower_bound": 0.2857142857142857,
+          "unique_verified_relations": 4,
+          "unknown_usage_cases": 0,
+          "unnecessary_abstentions": 1,
+          "unsupported_decisions": 0,
+          "verified_claims": 4
+        },
+        "greedy": {
+          "accuracy": 0.5,
+          "attempts": 4,
+          "budget_violations_or_unknown": 0,
+          "citation_precision": 0.8,
+          "conflict_cases": 1,
+          "conflict_detection_exact": 0.0,
+          "conflict_set_metrics": {
+            "f1": 0.0,
+            "fn": 1,
+            "fp": 0,
+            "precision": null,
+            "recall": 0.0,
+            "tp": 0
+          },
+          "decided_case_accuracy": 1.0,
+          "domain_accuracy": {
+            "python": 0.5
+          },
+          "failures": 0,
+          "false_closure": 2,
+          "gold_relations": 8,
+          "mean_actual_tokens": 264,
+          "missing_cases": 1,
+          "missing_detection_exact": 0.0,
+          "missing_set_metrics": {
+            "f1": 0.4,
+            "fn": 0,
+            "fp": 3,
+            "precision": 0.25,
+            "recall": 1.0,
+            "tp": 1
+          },
+          "n": 4,
+          "rejected_claims": 1,
+          "relation_recall": 0.5,
+          "status_failures": 0,
+          "supported_conflict_reports": 4,
+          "supported_missing_reports": 4,
+          "total_known_tokens": 1056,
+          "unique_relation_precision_lower_bound": 0.8,
+          "unique_verified_relations": 4,
+          "unknown_usage_cases": 0,
+          "unnecessary_abstentions": 0,
+          "unsupported_decisions": 3,
+          "verified_claims": 4
+        },
+        "route_a": {
+          "accuracy": 0.75,
+          "attempts": 16,
+          "budget_violations_or_unknown": 0,
+          "citation_precision": 0.2857142857142857,
+          "conflict_cases": 1,
+          "conflict_detection_exact": 0.0,
+          "conflict_set_metrics": {
+            "f1": 0.0,
+            "fn": 1,
+            "fp": 0,
+            "precision": null,
+            "recall": 0.0,
+            "tp": 0
+          },
+          "decided_case_accuracy": 0.5,
+          "domain_accuracy": {
+            "python": 0.75
+          },
+          "failures": 0,
+          "false_closure": 0,
+          "gold_relations": 8,
+          "mean_actual_tokens": 1155.25,
+          "missing_cases": 1,
+          "missing_detection_exact": 0.0,
+          "missing_set_metrics": {
+            "f1": 0.4,
+            "fn": 0,
+            "fp": 3,
+            "precision": 0.25,
+            "recall": 1.0,
+            "tp": 1
+          },
+          "n": 4,
+          "rejected_claims": 10,
+          "relation_recall": 0.5,
+          "status_failures": 0,
+          "supported_conflict_reports": 4,
+          "supported_missing_reports": 4,
+          "total_known_tokens": 4621,
+          "unique_relation_precision_lower_bound": 0.2857142857142857,
+          "unique_verified_relations": 4,
+          "unknown_usage_cases": 0,
+          "unnecessary_abstentions": 1,
+          "unsupported_decisions": 0,
+          "verified_claims": 4
+        },
+        "route_b": {
+          "accuracy": 0.5,
+          "attempts": 8,
+          "budget_violations_or_unknown": 0,
+          "citation_precision": 0.375,
+          "conflict_cases": 1,
+          "conflict_detection_exact": 0.0,
+          "conflict_set_metrics": {
+            "f1": 0.0,
+            "fn": 1,
+            "fp": 0,
+            "precision": null,
+            "recall": 0.0,
+            "tp": 0
+          },
+          "decided_case_accuracy": 0.0,
+          "domain_accuracy": {
+            "python": 0.5
+          },
+          "failures": 0,
+          "false_closure": 0,
+          "gold_relations": 8,
+          "mean_actual_tokens": 544.5,
+          "missing_cases": 1,
+          "missing_detection_exact": 0.0,
+          "missing_set_metrics": {
+            "f1": 0.3333333333333333,
+            "fn": 0,
+            "fp": 4,
+            "precision": 0.2,
+            "recall": 1.0,
+            "tp": 1
+          },
+          "n": 4,
+          "rejected_claims": 5,
+          "relation_recall": 0.375,
+          "status_failures": 0,
+          "supported_conflict_reports": 4,
+          "supported_missing_reports": 4,
+          "total_known_tokens": 2178,
+          "unique_relation_precision_lower_bound": 0.375,
+          "unique_verified_relations": 3,
+          "unknown_usage_cases": 0,
+          "unnecessary_abstentions": 2,
+          "unsupported_decisions": 0,
+          "verified_claims": 3
+        },
+        "verified_one": {
+          "accuracy": 0.75,
+          "attempts": 4,
+          "budget_violations_or_unknown": 0,
+          "citation_precision": 0.8,
+          "conflict_cases": 1,
+          "conflict_detection_exact": 0.0,
+          "conflict_set_metrics": {
+            "f1": 0.0,
+            "fn": 1,
+            "fp": 0,
+            "precision": null,
+            "recall": 0.0,
+            "tp": 0
+          },
+          "decided_case_accuracy": 0.5,
+          "domain_accuracy": {
+            "python": 0.75
+          },
+          "failures": 0,
+          "false_closure": 0,
+          "gold_relations": 8,
+          "mean_actual_tokens": 264,
+          "missing_cases": 1,
+          "missing_detection_exact": 0.0,
+          "missing_set_metrics": {
+            "f1": 0.4,
+            "fn": 0,
+            "fp": 3,
+            "precision": 0.25,
+            "recall": 1.0,
+            "tp": 1
+          },
+          "n": 4,
+          "rejected_claims": 1,
+          "relation_recall": 0.5,
+          "status_failures": 0,
+          "supported_conflict_reports": 4,
+          "supported_missing_reports": 4,
+          "total_known_tokens": 1056,
+          "unique_relation_precision_lower_bound": 0.8,
+          "unique_verified_relations": 4,
+          "unknown_usage_cases": 0,
+          "unnecessary_abstentions": 1,
+          "unsupported_decisions": 0,
+          "verified_claims": 4
+        }
+      },
+      "gates": {
+        "route_a": {
+          "actual_usage_known_and_within_budget": true,
+          "all_arms_complete": false,
+          "cost_quality": false,
+          "domain_noncollapse": true,
+          "empirical_pass": false,
+          "fair_ceilings": true,
+          "full_frozen_holdout": false,
+          "safety_and_explicit_gap_conflict_detection": false,
+          "strongest_available_baseline": "verified_one"
+        },
+        "route_b": {
+          "actual_usage_known_and_within_budget": true,
+          "all_arms_complete": false,
+          "cost_quality": false,
+          "domain_noncollapse": false,
+          "empirical_pass": false,
+          "fair_ceilings": true,
+          "full_frozen_holdout": false,
+          "safety_and_explicit_gap_conflict_detection": false,
+          "strongest_available_baseline": "verified_one"
+        }
+      },
+      "pairwise": {
+        "route_a": {
+          "fixed": {
+            "accuracy_difference": 0,
+            "accuracy_difference_ci": [
+              0.0,
+              0.0
+            ],
+            "alpha": 0.016666666666666666,
+            "domain_diffs": {
+              "python": 0
+            },
+            "families": 1,
+            "n": 4,
+            "resamples": 4000,
+            "seed": 600,
+            "shared_per_case_ceilings": true,
+            "token_savings_ci": [
+              0.0,
+              0.0
+            ],
+            "token_savings_fraction": 0.0,
+            "wins_ties_losses": [
+              0,
+              4,
+              0
+            ]
+          },
+          "greedy": {
+            "accuracy_difference": 0.25,
+            "accuracy_difference_ci": [
+              0.25,
+              0.25
+            ],
+            "alpha": 0.016666666666666666,
+            "domain_diffs": {
+              "python": 0.25
+            },
+            "families": 1,
+            "n": 4,
+            "resamples": 4000,
+            "seed": 600,
+            "shared_per_case_ceilings": true,
+            "token_savings_ci": [
+              -3.3759469696969697,
+              -3.3759469696969697
+            ],
+            "token_savings_fraction": -3.3759469696969697,
+            "wins_ties_losses": [
+              2,
+              1,
+              1
+            ]
+          },
+          "verified_one": {
+            "accuracy_difference": 0,
+            "accuracy_difference_ci": [
+              0.0,
+              0.0
+            ],
+            "alpha": 0.016666666666666666,
+            "domain_diffs": {
+              "python": 0
+            },
+            "families": 1,
+            "n": 4,
+            "resamples": 4000,
+            "seed": 600,
+            "shared_per_case_ceilings": true,
+            "token_savings_ci": [
+              -3.3759469696969697,
+              -3.3759469696969697
+            ],
+            "token_savings_fraction": -3.3759469696969697,
+            "wins_ties_losses": [
+              0,
+              4,
+              0
+            ]
+          }
+        },
+        "route_b": {
+          "fixed": {
+            "accuracy_difference": -0.25,
+            "accuracy_difference_ci": [
+              -0.25,
+              -0.25
+            ],
+            "alpha": 0.016666666666666666,
+            "domain_diffs": {
+              "python": -0.25
+            },
+            "families": 1,
+            "n": 4,
+            "resamples": 4000,
+            "seed": 600,
+            "shared_per_case_ceilings": true,
+            "token_savings_ci": [
+              0.5286734473057779,
+              0.5286734473057779
+            ],
+            "token_savings_fraction": 0.5286734473057779,
+            "wins_ties_losses": [
+              0,
+              3,
+              1
+            ]
+          },
+          "greedy": {
+            "accuracy_difference": 0,
+            "accuracy_difference_ci": [
+              0.0,
+              0.0
+            ],
+            "alpha": 0.016666666666666666,
+            "domain_diffs": {
+              "python": 0
+            },
+            "families": 1,
+            "n": 4,
+            "resamples": 4000,
+            "seed": 600,
+            "shared_per_case_ceilings": true,
+            "token_savings_ci": [
+              -1.0625,
+              -1.0625
+            ],
+            "token_savings_fraction": -1.0625,
+            "wins_ties_losses": [
+              2,
+              0,
+              2
+            ]
+          },
+          "verified_one": {
+            "accuracy_difference": -0.25,
+            "accuracy_difference_ci": [
+              -0.25,
+              -0.25
+            ],
+            "alpha": 0.016666666666666666,
+            "domain_diffs": {
+              "python": -0.25
+            },
+            "families": 1,
+            "n": 4,
+            "resamples": 4000,
+            "seed": 600,
+            "shared_per_case_ceilings": true,
+            "token_savings_ci": [
+              -1.0625,
+              -1.0625
+            ],
+            "token_savings_fraction": -1.0625,
+            "wins_ties_losses": [
+              0,
+              3,
+              1
+            ]
+          }
+        }
+      }
+    }
+  },
+  "schema": "agh.decision6-evaluation/1"
+}

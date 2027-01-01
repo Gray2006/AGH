@@ -447,7 +447,7 @@ def test_llm_worker_parses_valid_reading() -> None:
         }
     )
     worker = LlmHiveWorker("llm", lambda prompt: payload)
-    reading = worker.read("材料", FRAMES[0])
+    reading = worker.read("材料 a b c g", FRAMES[0])
     assert reading.figure == ("a", "b")
     assert reading.closure == 0.5
     assert reading.cell == "llm"
@@ -455,7 +455,7 @@ def test_llm_worker_parses_valid_reading() -> None:
 
 def test_llm_worker_clamps_closure_into_range() -> None:
     payload = json.dumps({"figure": ["a"], "closure": 3.5})
-    reading = LlmHiveWorker("llm", lambda p: payload).read("材料", FRAMES[0])
+    reading = LlmHiveWorker("llm", lambda p: payload).read("材料 a", FRAMES[0])
     assert reading.closure == 1.0
 
 
