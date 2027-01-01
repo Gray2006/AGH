@@ -1,0 +1,8 @@
+50347156de59956365a757c178013baf474d51370c01e202cf6a84894c0509e5  agh_cgk-1.4.0-py3-none-any.whl
+5e787ff076bd9a7a511a37ed5d0f3b39a3144ad88dc90683fd9b4375c047901f  agh_cgk_evoquant-0.15.0-py3-none-any.whl
+9709817af99406436d96b7b1cadb62bc3ab7cd05b77b2819077cf7a33954deb7  agh_cgk_memory_native-0.1.0-cp311-abi3-win_amd64.whl
+2373f086689515964a8ee7296fa0e5c3e6eb7e674c032ad43f31891fc7be8841  agh_cgk_quality_native-0.1.0-cp311-abi3-win_amd64.whl
+710b72a8b6c7758e085d05fecb07963aa9d6411cbd68a2e2602d6d2048b53dfd  agh_gestalt-5.16.0-py3-none-any.whl
+18169e8e5dc959b5b4319868ad71009b7360b1653dd5afe5351d0e06ff92826f  boardphase-2.2.0-py3-none-any.whl
+38bb5033d9ce160aaaae74d33225b04c1175e149f95b1e59d5bd30cfa8a2eb0b  boardphase_raster_visual-0.1.0-py3-none-win_amd64.whl
+683ebc388c15a99e1f49f71b419ce9f0b7cf3d774b1a983d120b96d4ed020206  evoquant_rank_native_experiment-0.1.0-cp311-abi3-win_amd64.whl
