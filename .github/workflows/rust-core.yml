@@ -1,0 +1,41 @@
+name: Rust core compatibility
+on:
+  push:
+    branches: [candidate/rust-core-v11]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  contracts:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    env:
+      PYTHONUTF8: '1'
+      QT_QPA_PLATFORM: offscreen
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: rustup update stable --no-self-update
+      - run: rustup default stable
+      - run: |
+          python -m pip install pytest maturin .
+      - run: |
+          cargo fmt --manifest-path native/evidence/Cargo.toml -- --check
+      - run: |
+          cargo clippy --manifest-path native/evidence/Cargo.toml --locked --all-targets -- -D warnings
+      - run: |
+          cargo test --manifest-path native/evidence/Cargo.toml --locked
+      - run: |
+          python -m pip install ./native/evidence
+      - run: |
+          python -c "import agh_evidence"
+      - run: |
+          python -m pytest -o addopts= -q tests/test_eventlog.py tests/test_rust_preview.py tests/test_decision_mother.py tests/test_decision_single.py

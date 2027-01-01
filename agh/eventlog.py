@@ -251,31 +251,24 @@ class EventLog:
                         for _ in _verified_entries(self.entries):
                             pass
                         self._prefix_verified = True
-                    # A valid JSONL file can omit a final LF. Keep the next
-                    # record separate without changing the preceding content.
-                    fh.seek(0, os.SEEK_END)
-                    if fh.tell():
-                        fh.seek(-1, os.SEEK_END)
-                        if fh.read(1) != b"\n":
-                            fh.write(b"\n")
-                    fh.write(
-                        (
-                            json.dumps(
-                                {
-                                    "seq": entry.seq,
-                                    "ts": entry.ts,
-                                    "type": entry.type,
-                                    "payload": entry.payload,
-                                    "prev_hash": entry.prev_hash,
-                                    "hash": entry.hash,
-                                },
-                                ensure_ascii=False,
-                                allow_nan=False,
-                            )
-                            + "\n"
-                        ).encode("utf-8")
-                    )
-                    fh.flush()
+                    from .rust_preview import write_frame
+
+                    frame = (json.dumps({
+                        "seq": entry.seq, "ts": entry.ts, "type": entry.type,
+                        "payload": entry.payload, "prev_hash": entry.prev_hash,
+                        "hash": entry.hash,
+                    }, ensure_ascii=False, allow_nan=False) + "\n").encode("utf-8")
+                    if not write_frame(fh, frame):
+                        # A valid JSONL file can omit a final LF. Keep the next
+                        # record separate without changing the preceding content.
+                        fh.seek(0, os.SEEK_END)
+                        if fh.tell():
+                            fh.seek(-1, os.SEEK_END)
+                            if fh.read(1) != b"\n":
+                                fh.write(b"\n")
+                        if fh.write(frame) != len(frame):
+                            raise OSError("short event log write")
+                        fh.flush()
                     self._expected_signature = _signature(os.fstat(fh.fileno()))
             self.entries.append(entry)
             return copy.deepcopy(entry)

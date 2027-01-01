@@ -20,6 +20,7 @@ from dataclasses import asdict, dataclass
 from typing import Literal
 
 from .eventlog import EventLog, LogTampered
+from .rust_preview import compare_replay, compare_schedule, dispatch, mother_result, worker_slots
 
 Stance = Literal["support", "refute"]
 Verdict = Literal["accepted", "rejected", "unresolved"]
@@ -381,6 +382,8 @@ def _ordered_plan(
     for a in plan.assignments:
         if a.id in a.depends_on or not set(a.depends_on) <= set(assignments):
             raise ValueError("missing or self-dependency")
+    if (native := dispatch("schedule", plan.assignments)) is not None:
+        return native
     done: set[str] = set()
     order: list[ChildAssignment] = []
     while len(order) < len(assignments):
@@ -390,6 +393,7 @@ def _ordered_plan(
         # Stable declared order across equally ready assignments.
         order.extend(ready)
         done.update(a.id for a in ready)
+    compare_schedule(plan.assignments, order)
     return tuple(order)
 
 
@@ -434,6 +438,10 @@ def _review_claim(
 
 def _aggregate(task: MotherTask, evidence: Sequence[ReviewedClaim]) -> MotherDecision:
     accepted = [entry for entry in evidence if entry.verdict == "accepted"]
+    return mother_result(task, accepted, _reference_aggregate)
+
+
+def _reference_aggregate(task: MotherTask, accepted: Sequence[ReviewedClaim]) -> MotherDecision:
     states: dict[tuple[str, str], set[Stance]] = {}
     for entry in accepted:
         claim = entry.claim
@@ -577,6 +585,7 @@ def run_mother(
                     "spent_tokens": result.spent_tokens,
                 },
             )
+        compare_replay(result)
         return result
 
     def inspect(
@@ -627,62 +636,56 @@ def run_mother(
         return finish("invalid_plan")
     plan = proposed_plan
 
-    for a in order:
-        # Topological order ensures dependencies have completed. All failure
-        # paths terminate before invoking another task.
-        for attempt_index in range(cfg.max_retries + 1):
-            if (stop := inspect("before_child", a)) is not None:
-                return finish(stop)
-            if 1 + len(attempts) >= cfg.max_calls:
-                return finish("call_budget")
-            if spent >= cfg.max_tokens and cfg.max_tokens > 0:
-                return finish("token_budget")
-            deps = tuple(
-                e
-                for d in a.depends_on
-                for e in completed[d]
-                if e.verdict == "accepted"
-                and e.claim.source_id in a.source_ids
-                and e.claim.option in a.options
-                and e.claim.criterion in a.criteria
-            )
-            context = ChildContext(a, task.question, tuple(sources[s] for s in a.source_ids), deps)
-            try:
-                result = registry[a.agent_id](context, cfg.max_tokens - spent)
-            except Exception:
-                attempts.append(MotherAttempt(a.id, a.agent_id, None, "error"))
-                return finish("child_failed_unknown_usage")
-            used = _usage(result.used_tokens) if isinstance(result, ChildResult) else None
-            if used is None:
-                attempts.append(MotherAttempt(a.id, a.agent_id, None, "unknown_usage"))
-                return finish("unknown_usage")
-            spent += used
-            if spent > cfg.max_tokens:
-                attempts.append(MotherAttempt(a.id, a.agent_id, used, "over_budget"))
-                return finish("token_budget")
-            if (
-                not isinstance(result.claims, tuple)
-                or len(result.claims) > cfg.max_claims_per_task
-                or type(result.retryable) is not bool
-                or (result.retryable and result.claims)
-            ):
-                attempts.append(MotherAttempt(a.id, a.agent_id, used, "malformed"))
-                return finish("invalid_child_result")
-            if result.retryable:
-                attempts.append(MotherAttempt(a.id, a.agent_id, used, "retry"))
-                if attempt_index == cfg.max_retries:
-                    return finish("retry_limit")
-                continue
-            try:
-                reviews = tuple(_review_claim(task, a, c, sources, cfg, verifier) for c in result.claims)
-            except ValueError:
-                attempts.append(MotherAttempt(a.id, a.agent_id, used, "malformed"))
-                return finish("invalid_child_result")
-            # Exact repeats do not constitute independent evidence.
-            reviews = tuple(dict.fromkeys(reviews))
-            attempts.append(MotherAttempt(a.id, a.agent_id, used, "complete", reviews))
-            completed[a.id] = reviews
-            break
+    for a, attempt_index, allowance, blocked in worker_slots(order, cfg, spent, attempts):
+        if (stop := inspect("before_child", a)) is not None:
+            return finish(stop)
+        if blocked:
+            return finish(blocked)
+        deps = tuple(
+            e
+            for d in a.depends_on
+            for e in completed[d]
+            if e.verdict == "accepted"
+            and e.claim.source_id in a.source_ids
+            and e.claim.option in a.options
+            and e.claim.criterion in a.criteria
+        )
+        context = ChildContext(a, task.question, tuple(sources[s] for s in a.source_ids), deps)
+        try:
+            result = registry[a.agent_id](context, allowance)
+        except Exception:
+            attempts.append(MotherAttempt(a.id, a.agent_id, None, "error"))
+            return finish("child_failed_unknown_usage")
+        used = _usage(result.used_tokens) if isinstance(result, ChildResult) else None
+        if used is None:
+            attempts.append(MotherAttempt(a.id, a.agent_id, None, "unknown_usage"))
+            return finish("unknown_usage")
+        spent += used
+        if spent > cfg.max_tokens:
+            attempts.append(MotherAttempt(a.id, a.agent_id, used, "over_budget"))
+            return finish("token_budget")
+        if (
+            not isinstance(result.claims, tuple)
+            or len(result.claims) > cfg.max_claims_per_task
+            or type(result.retryable) is not bool
+            or (result.retryable and result.claims)
+        ):
+            attempts.append(MotherAttempt(a.id, a.agent_id, used, "malformed"))
+            return finish("invalid_child_result")
+        if result.retryable:
+            attempts.append(MotherAttempt(a.id, a.agent_id, used, "retry"))
+            if attempt_index == cfg.max_retries:
+                return finish("retry_limit")
+            continue
+        try:
+            reviews = tuple(_review_claim(task, a, c, sources, cfg, verifier) for c in result.claims)
+        except ValueError:
+            attempts.append(MotherAttempt(a.id, a.agent_id, used, "malformed"))
+            return finish("invalid_child_result")
+        # Exact repeats do not constitute independent evidence.
+        reviews = tuple(dict.fromkeys(reviews))
+        attempts.append(MotherAttempt(a.id, a.agent_id, used, "complete", reviews))
+        completed[a.id] = reviews
     if (stop := inspect("before_decision")) is not None:
         return finish(stop)
     return finish("completed")
