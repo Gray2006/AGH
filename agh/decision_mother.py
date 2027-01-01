@@ -20,6 +20,7 @@ from dataclasses import asdict, dataclass
 from typing import Literal
 
 from .eventlog import EventLog, LogTampered
+from .rust_preview import compare_replay, compare_schedule
 
 Stance = Literal["support", "refute"]
 Verdict = Literal["accepted", "rejected", "unresolved"]
@@ -390,6 +391,7 @@ def _ordered_plan(
         # Stable declared order across equally ready assignments.
         order.extend(ready)
         done.update(a.id for a in ready)
+    compare_schedule(plan.assignments, order)
     return tuple(order)
 
 
@@ -577,6 +579,7 @@ def run_mother(
                     "spent_tokens": result.spent_tokens,
                 },
             )
+        compare_replay(result)
         return result
 
     def inspect(
