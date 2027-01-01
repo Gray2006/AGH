@@ -1,6 +1,8 @@
-from types import SimpleNamespace
 from concurrent.futures import ThreadPoolExecutor
+from types import SimpleNamespace
+
 import pytest
+
 from agh.decision_single import _evidence_state
 from agh.rust_preview import compare_schedule, shadow
 
@@ -109,3 +111,27 @@ def test_write_failure_is_not_retried(tmp_path, monkeypatch):
             log.append("task", {})
     assert not log.entries
     assert len(EventLog(tmp_path / "events").entries) == 1
+
+
+def test_concurrent_native_log_is_replayable(tmp_path):
+    pytest.importorskip("agh_evidence")
+    from agh.eventlog import EventLog
+    from agh.rust_preview import rust_runtime
+
+    path = tmp_path / "concurrent.jsonl"
+    log = EventLog(path, clock=lambda: 1)
+
+    def writer(i):
+        with rust_runtime() as runtime:
+            for n in range(50):
+                log.append("task", {"worker": i, "n": n})
+            return runtime.writes
+
+    with ThreadPoolExecutor(max_workers=8) as pool:
+        assert list(pool.map(writer, range(8))) == [50] * 8
+    restored = EventLog(path)
+    restored.verify()
+    assert len(restored.entries) == 400
+    assert {(e.payload["worker"], e.payload["n"]) for e in restored.entries} == {
+        (i, n) for i in range(8) for n in range(50)
+    }
