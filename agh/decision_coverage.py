@@ -11,6 +11,7 @@ costs are host-owned and must be metered separately if a model is used.
 from __future__ import annotations
 
 from dataclasses import dataclass
+from itertools import islice, product
 
 from .decision import DecisionProblem, RelationVerifier, _verdict
 
@@ -53,29 +54,26 @@ def audit_source_coverage(
     unresolved: set[str] = set()
     accepted: list[CoverageEvidence] = []
     required = len(keys) * len(problem.sources) * 2
-    attempted = 0
-    complete_keys: set[str] = set()
-    for option, _ in problem.options:
-        for criterion, _ in problem.criteria:
-            key = f"{option}:{criterion}"
-            scanned = 0
-            for ref, source in problem.sources:
-                for stance in ("support", "refute"):
-                    if attempted >= max_probes:
-                        continue
-                    attempted += 1
-                    scanned += 1
-                    result = _verdict(problem, verifier, option, criterion, stance, ref, source)
-                    if result is True:
-                        values[key].add(stance)
-                        accepted.append(CoverageEvidence(option, criterion, stance, ref))
-                    elif result is None:
-                        unresolved.add(key)
-            if scanned == len(problem.sources) * 2 and key not in unresolved:
-                complete_keys.add(key)
-            else:
-                unresolved.add(key)
-    missing = tuple(key for key in keys if key in complete_keys and not values[key])
+    attempted = min(required, max_probes)
+    # Only enumerate funded probes. All arguments here come directly from
+    # the validated problem; untrusted citations still go through _verdict.
+    probes = product(problem.options, problem.criteria, problem.sources, ("support", "refute"))
+    for ((option, _), (criterion, _), (ref, source), stance) in islice(probes, attempted):
+        key = f"{option}:{criterion}"
+        try:
+            result = verifier(option, criterion, stance, ref, source)
+        except Exception:
+            result = None
+        if result is True:
+            values[key].add(stance)
+            accepted.append(CoverageEvidence(option, criterion, stance, ref))
+        elif result is not False:
+            unresolved.add(key)
+    # A partially scanned key can already have contradictory evidence,
+    # but cannot be declared missing or used to authorize a decision.
+    full_keys = attempted // (2 * len(problem.sources))
+    unresolved.update(keys[full_keys:])
+    missing = tuple(key for key in keys if key not in unresolved and not values[key])
     conflicts = tuple(key for key in keys if len(values[key]) == 2)
     complete = attempted == required and not unresolved
     candidates, eliminated = [], []

@@ -187,3 +187,36 @@ def test_native_sqlite_second_insert_failure_rolls_back_coverage(tmp_path):
                                  source_versions={"r1":"1","r2":"1"})
     assert len(receipts)==2 and {r.status for r in receipts}=={"accepted"}
     assert reopened.checkpoint()[0]==2
+
+
+@pytest.mark.parametrize("budget", range(10))
+def test_all_probe_boundaries_preserve_conflict_and_unknown(budget):
+    # The first two probes contradict each other. The last source is unreadable.
+    calls = []
+
+    def probe(option, criterion, stance, ref, source):
+        calls.append((option, criterion, ref, stance))
+        if len(calls) == 8:
+            raise TimeoutError
+        return len(calls) <= 2
+
+    report = audit_source_coverage(PROBLEM, probe, max_probes=budget)
+    assert calls == [
+        (o, c, r, s) for o, _ in PROBLEM.options for c, _ in PROBLEM.criteria
+        for r, _ in PROBLEM.sources for s in ("support", "refute")
+    ][:budget]
+    assert report.attempted_probes == min(budget, 8)
+    assert report.conflicts == (("a:restore",) if budget >= 2 else ())
+    assert report.unresolved == (("a:restore", "b:restore") if budget < 4 else ("b:restore",))
+    assert not report.missing and not report.complete and report.decision is None
+
+
+@pytest.mark.parametrize("value", [0, 1, None, "false"])
+def test_non_boolean_coverage_verdict_never_confirms(value):
+    def probe(o, c, v, s, q):
+        return value if (o, v, s) == ("a", "refute", "r2") else verifier(o, c, v, s, q)
+
+    review = audit_source_coverage(PROBLEM, probe, max_probes=10**30)
+    assert review.attempted_probes == 8
+    assert review.unresolved == ("a:restore",)
+    assert not review.complete and review.decision is None
