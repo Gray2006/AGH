@@ -143,3 +143,16 @@ def test_native_schedule_wave_order_and_chain():
     assert native.schedule([[]] + [[i] for i in range(9999)]) == list(range(10000))
     with pytest.raises(ValueError):
         native.schedule([[1], [0]])
+
+
+def test_independent_wave_validation(monkeypatch):
+    native = pytest.importorskip("agh_evidence")
+    from agh.rust_preview import dispatch, rust_runtime
+
+    tasks = tuple(SimpleNamespace(id=str(i), depends_on=deps)
+                  for i, deps in enumerate([(), (), ("0",), ("1",)]))
+    for order in ([0, 2, 1, 3], [0, 1, 3, 2], [0, 1, 2, 2], [0, 1, 2, 4]):
+        monkeypatch.setattr(native, "schedule", lambda _, order=order: order)
+        with rust_runtime() as runtime:
+            assert dispatch("schedule", tasks) is None
+            assert runtime.fallbacks == 1

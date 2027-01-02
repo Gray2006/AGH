@@ -1,4 +1,5 @@
 #![forbid(unsafe_code)]
+pub mod graph;
 pub type ContractResult<T> = Result<T, &'static str>;
 
 pub struct TaskCursor {

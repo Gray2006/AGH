@@ -107,6 +107,7 @@ fn agh_evidence(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(mother, m)?)?;
     m.add_function(wrap_pyfunction!(replay_tasks, m)?)?;
     m.add_function(wrap_pyfunction!(decision, m)?)?;
+    m.add_function(wrap_pyfunction!(valid_order, m)?)?;
     m.add_function(wrap_pyfunction!(schedule, m)?)?;
     m.add_function(wrap_pyfunction!(aggregate, m)?)
 }
@@ -134,60 +135,14 @@ mod tests {
     }
 }
 
-// Deterministic waves. Dependents released in this wave wait for the next.
 #[pyfunction]
 fn schedule(dependencies: Vec<Vec<usize>>) -> PyResult<Vec<usize>> {
-    let n = dependencies.len();
-    if n > 65536 || dependencies.iter().map(Vec::len).sum::<usize>() > 1_048_576 {
-        return Err(PyValueError::new_err("LIMIT: graph"));
-    }
-    // Compressed adjacency and one queue. Only sort the newly unlocked wave.
-    let mut offsets = vec![0usize; n + 1];
-    let mut pending = Vec::with_capacity(n);
-    let mut order = Vec::with_capacity(n);
-    for (i, deps) in dependencies.iter().enumerate() {
-        pending.push(deps.len());
-        if deps.is_empty() {
-            order.push(i);
-        }
-        for &d in deps {
-            if d >= n {
-                return Err(PyValueError::new_err("missing dependency"));
-            }
-            offsets[d] += 1;
-        }
-    }
-    let mut total = 0;
-    for offset in &mut offsets {
-        total += *offset;
-        *offset = total;
-    }
-    let mut edges = vec![0; total];
-    for (i, deps) in dependencies.iter().enumerate() {
-        for &d in deps {
-            offsets[d] -= 1;
-            edges[offsets[d]] = i;
-        }
-    }
-    let mut start = 0;
-    while start < order.len() {
-        let end = order.len();
-        for pos in start..end {
-            let i = order[pos];
-            for &j in &edges[offsets[i]..offsets[i + 1]] {
-                pending[j] -= 1;
-                if pending[j] == 0 {
-                    order.push(j);
-                }
-            }
-        }
-        order[end..].sort_unstable();
-        start = end;
-    }
-    if order.len() != n {
-        return Err(PyValueError::new_err("cyclic dependency"));
-    }
-    Ok(order)
+    task_runtime::graph::schedule(&dependencies).map_err(PyValueError::new_err)
+}
+
+#[pyfunction]
+fn valid_order(dependencies: Vec<Vec<usize>>, order: Vec<usize>) -> bool {
+    task_runtime::graph::valid_order(&dependencies, &order)
 }
 
 type OptionRules = (String, Vec<(String, String)>);

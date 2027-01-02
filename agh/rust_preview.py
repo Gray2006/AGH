@@ -168,16 +168,10 @@ def dispatch(kind, *args):
             # Let the host independently confirm a cyclic input.
             status.cycles += 1
             return None
-        if len(indices) != len(tasks) or set(indices) != set(range(len(tasks))):
+        # Validate a stable snapshot against the original graph, independently of queue order.
+        indices = tuple(indices)
+        if not status.native.valid_order(edges, indices):
             raise ValueError("invalid schedule")
-        levels = {}
-        previous = (-1, -1)
-        for i in indices:
-            level = 1 + max((levels[d] for d in edges[i]), default=-1)
-            if (level, i) <= previous:
-                raise ValueError("unstable schedule")
-            previous = level, i
-            levels[i] = level
         status.schedules += 1
         return tuple(tasks[i] for i in indices)
     except Exception:
