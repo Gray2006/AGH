@@ -156,3 +156,23 @@ def test_independent_wave_validation(monkeypatch):
         with rust_runtime() as runtime:
             assert dispatch("schedule", tasks) is None
             assert runtime.fallbacks == 1
+
+
+def test_frame_learning_rank_and_fallback(monkeypatch):
+    native = pytest.importorskip("agh_evidence")
+    from agh.hive import FRAMES
+    from agh.hive_learning import FrameLearner, STRATEGIES
+    from agh.rust_preview import rust_runtime
+
+    for strategy in STRATEGIES:
+        learner = FrameLearner(strategy=strategy)
+        for i, frame in enumerate(FRAMES[:-1]):
+            for n in range(i + 1):
+                learner.observe(frame, (n % 3) / 2)
+        expected = learner.rank(FRAMES)
+        with rust_runtime() as runtime:
+            assert learner.rank(FRAMES) == expected
+            assert runtime.frame_rankings == 1 and not runtime.fallbacks
+    monkeypatch.setattr(native, "frame_order", lambda *_: [0, 0])
+    with rust_runtime() as runtime:
+        assert learner.rank(FRAMES) == expected and runtime.fallbacks == 1

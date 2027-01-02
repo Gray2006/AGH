@@ -1,5 +1,6 @@
 #![forbid(unsafe_code)]
 pub mod graph;
+pub mod learning;
 pub type ContractResult<T> = Result<T, &'static str>;
 
 pub struct TaskCursor {

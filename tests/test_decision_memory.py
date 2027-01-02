@@ -548,3 +548,18 @@ def test_verified_batch_callbacks_outside_lock_and_terminal_revocation(memory):
     assert calls==[first.evidence_id,second.evidence_id]
     assert tuple(r.status for r in result)==("revoked","accepted")
     assert memory.lookup(first.claim_key)==()
+
+
+def test_native_gate_disagreement_does_not_consume_holdout(memory, monkeypatch):
+    native = pytest.importorskip("agh_evidence")
+    from agh.rust_preview import rust_runtime
+
+    proposal = strategy()
+    baseline = start(memory, proposal)
+    with rust_runtime() as runtime:
+        with monkeypatch.context() as patch:
+            patch.setattr(native, "improvement", lambda _: True)
+            with pytest.raises(ValueError, match="disagrees"):
+                promote(memory, proposal, evaluator("held", score=0.6, cost=1))
+        assert promote(memory, proposal, evaluator("held", score=0.6, cost=1)).status == "rejected"
+        assert not runtime.fallbacks and memory.active_strategy(proposal.scope) == baseline

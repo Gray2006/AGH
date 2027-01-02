@@ -513,6 +513,20 @@ class DecisionMemory:
             case.baseline_tokens for case in report.cases
         )
         good = all(case.candidate_score >= case.baseline_score for case in report.cases) and (gain or cheaper)
+        from .rust_preview import _runtime_status
+
+        runtime = _runtime_status()
+        if runtime is not None:
+            rows = [(c.baseline_score, c.candidate_score, c.baseline_tokens, c.candidate_tokens)
+                    for c in report.cases]
+            try:
+                native_good = runtime.native.improvement(rows)
+            except (TypeError, ValueError, RuntimeError, OverflowError, AttributeError):
+                runtime.fallbacks += 1
+            else:
+                # A disagreement must not consume the holdout or change the active strategy.
+                if native_good is not good:
+                    raise ValueError("native replay gate disagrees with host")
         outcome: Literal["promoted", "rejected", "stale"] = "promoted" if good else "rejected"
         with self._transaction(write=True) as db:
             already_recorded = db.execute(

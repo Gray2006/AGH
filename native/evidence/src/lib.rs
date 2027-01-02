@@ -107,6 +107,8 @@ fn agh_evidence(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(mother, m)?)?;
     m.add_function(wrap_pyfunction!(replay_tasks, m)?)?;
     m.add_function(wrap_pyfunction!(decision, m)?)?;
+    m.add_function(wrap_pyfunction!(improvement, m)?)?;
+    m.add_function(wrap_pyfunction!(frame_order, m)?)?;
     m.add_function(wrap_pyfunction!(valid_order, m)?)?;
     m.add_function(wrap_pyfunction!(schedule, m)?)?;
     m.add_function(wrap_pyfunction!(aggregate, m)?)
@@ -323,4 +325,20 @@ fn mother(options: usize, criteria: usize, votes: Vec<Vote>) -> PyResult<Outcome
         "evidence_gap"
     };
     Ok((None, reason, gaps, conflicts))
+}
+
+#[pyfunction]
+fn frame_order(
+    rows: Vec<(u64, f64)>,
+    strategy: &str,
+    log_trials: f64,
+    explore: f64,
+) -> PyResult<Vec<usize>> {
+    task_runtime::learning::rank(&rows, strategy, log_trials, explore)
+        .map_err(PyValueError::new_err)
+}
+
+#[pyfunction]
+fn improvement(rows: Vec<(f64, f64, u64, u64)>) -> PyResult<bool> {
+    task_runtime::learning::improvement(&rows).map_err(PyValueError::new_err)
 }

@@ -130,6 +130,24 @@ class FrameLearner:
     def rank(self, frames: Sequence[Frame]) -> list[Frame]:
         """按权重降序排，同权重时保持声明顺序——可复现的必要条件。"""
         order = {f.name: i for i, f in enumerate(frames)}
+        from .rust_preview import _runtime_status
+
+        status = _runtime_status()
+        if status and type(self) is FrameLearner and len(order) == len(frames) <= 65536:
+            try:
+                # Supply the host log value to avoid platform-specific libm tie changes.
+                trials = sum(c.tries for c in self.credit.values()) or 1
+                log_trials = math.log(trials + 1) if self.strategy == "bandit" else 0.
+                rows = [(c.tries, c.total) if (c := self.credit.get(f.name)) else (0, 0.) for f in frames]
+                indices = status.native.frame_order(rows, self.strategy, log_trials, self.explore)
+                if len(indices) != len(frames) or set(indices) != set(range(len(frames))):
+                    raise ValueError("invalid frame order")
+                ranked = [frames[i] for i in indices]
+            except (TypeError, ValueError, RuntimeError, OverflowError, AttributeError, IndexError):
+                status.fallbacks += 1
+            else:
+                status.frame_rankings += 1
+                return ranked
         return sorted(frames, key=lambda f: (-self.weight(f), order[f.name]))
 
     def as_dict(self) -> dict[str, Any]:

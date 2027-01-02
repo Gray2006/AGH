@@ -105,6 +105,7 @@ class Runtime:
     native: object
     evidence: int = 0
     schedules: int = 0
+    frame_rankings: int = 0
     decisions: int = 0
     mothers: int = 0
     fallbacks: int = 0
