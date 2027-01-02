@@ -41,4 +41,4 @@ jobs:
       - run: |
           python -c "import agh_evidence"
       - run: |
-          python -m pytest -o addopts= -q tests/test_eventlog.py tests/test_rust_preview.py tests/test_decision_mother.py tests/test_decision_single.py tests/test_decision_memory.py tests/test_decision_coverage.py tests/test_decision_guarded.py
+          python -m pytest -o addopts= -q tests/test_eventlog.py tests/test_rust_preview.py tests/test_decision_mother.py tests/test_decision_single.py tests/test_decision_memory.py tests/test_decision_coverage.py tests/test_decision_guarded.py tests/test_decision_conflicts.py

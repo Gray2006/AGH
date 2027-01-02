@@ -217,3 +217,21 @@ shortfall tests refusal on incomplete coverage. Both routes decline to choose
 in all three cases. These are eight mechanism regressions on controlled local
 fixtures, not new independent human decisions, general semantic understanding,
 or a real-model quality benchmark.
+
+## 逐来源冲突检查（可选）
+
+当多份材料可能互相矛盾时，可用 `agh.decision_conflicts.scan_source_conflicts` 逐份读取材料，每次只向模型提供一份来源以及共同的问题、选项、条件。问题和选项中也不能包含其他保密材料。模型只提出引用，宿主核验器逐条复核。示例中的 `backend` 需实现 `DecisionBackend`，`verify` 是独立的宿主关系核验函数。
+
+```python
+from agh.decision_conflicts import scan_source_conflicts
+from agh.decision_model import DecisionModel
+
+scan = scan_source_conflicts(
+    problem, DecisionModel(backend, mode="slots"), verify,
+    max_tokens=remaining_tokens, max_calls=remaining_calls,
+)
+```
+
+`conflicts` 列出已核实存在正反证据的条件。检查 `unread`、`unresolved`、`rejected` 及 `stop_reason` 了解遗漏和失败。即使读完所有材料，模型也可能漏掉引用，空冲突列表不能证明一致。扫描不产生授权或自主选择。只从原任务余额分配预算，按 `calls` 和 `tokens` 扣减。用量未知时停止后续调用。宿主核验成本另外计量。
+
+对于有可信完整谓词的结构化记录，可独立使用 `run_verified_tool_decision`。它与模型路线的结果应分开记录，不用工具结果回填模型的弃权。普通自然语言仍需独立语义核验。退出逐来源检查时直接使用原接口，无数据迁移。
