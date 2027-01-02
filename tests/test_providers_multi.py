@@ -126,8 +126,8 @@ def test_openai_other_400_still_fails() -> None:
     )
     with pytest.raises(ProviderError):
         c("hi")
-    # 第一次带 json 400 -> 去掉重试 -> 再去掉后仍 400，共 3 次（2 次尝试 + 1）
-    assert calls["n"] == 3
+    # 第一次带 JSON 400 允许兼容回退；第二次仍为 400 就停止，避免重复付费。
+    assert calls["n"] == 2
 
 
 # ---------------------------------------------------------------- Anthropic

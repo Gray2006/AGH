@@ -9,14 +9,16 @@
 from __future__ import annotations
 
 import json
+import math
 import time
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
+from threading import RLock
 from typing import Any, Protocol
 
 from .contracts import BudgetVector
-from .ledger import Ledger
+from .ledger import IdempotencyConflict, Ledger
 from .netutil import open_http
 
 
@@ -44,10 +46,18 @@ class BillingProvider(Protocol):
     def charge(self, amount_usd: float, ref: str) -> Receipt: ...
 
 
+def _validate_charge(amount_usd: float, ref: str) -> None:
+    if not math.isfinite(amount_usd) or amount_usd < 0:
+        raise ValueError("计费金额必须是非负有限数")
+    if not isinstance(ref, str) or not ref:
+        raise ValueError("计费 reference 不能为空")
+
+
 class NullBilling:
     name = "null"
 
     def charge(self, amount_usd: float, ref: str) -> Receipt:
+        _validate_charge(amount_usd, ref)
         return Receipt(f"null-{ref}", self.name, ref, amount_usd, int(time.time() * 1000))
 
 
@@ -60,27 +70,37 @@ class JsonFileBilling:
         self.path = Path(path)
         self._clock = clock or (lambda: int(time.time() * 1000))
         self._seen: dict[str, Receipt] = {}
+        self._lock = RLock()
         if self.path.exists():
             for line in self.path.read_text(encoding="utf-8").splitlines():
                 if line.strip():
                     data = json.loads(line)
-                    self._seen[data["ref"]] = Receipt(**data)
+                    receipt = Receipt(**data)
+                    _validate_charge(receipt.amount_usd, receipt.ref)
+                    if receipt.ref in self._seen and self._seen[receipt.ref] != receipt:
+                        raise IdempotencyConflict("收据文件包含同一 reference 的不同收据")
+                    self._seen[receipt.ref] = receipt
 
     def charge(self, amount_usd: float, ref: str) -> Receipt:
-        if ref in self._seen:
-            return self._seen[ref]
-        receipt = Receipt(
-            receipt_id=f"rcpt-{len(self._seen) + 1:06d}",
-            provider=self.name,
-            ref=ref,
-            amount_usd=amount_usd,
-            issued_at_ms=self._clock(),
-        )
-        self.path.parent.mkdir(parents=True, exist_ok=True)
-        with self.path.open("a", encoding="utf-8") as fh:
-            fh.write(json.dumps(receipt.as_dict(), ensure_ascii=False) + "\n")
-        self._seen[ref] = receipt
-        return receipt
+        _validate_charge(amount_usd, ref)
+        with self._lock:
+            if ref in self._seen:
+                receipt = self._seen[ref]
+                if receipt.amount_usd != amount_usd:
+                    raise IdempotencyConflict("计费 reference 已绑定不同金额")
+                return receipt
+            receipt = Receipt(
+                receipt_id=f"rcpt-{len(self._seen) + 1:06d}",
+                provider=self.name,
+                ref=ref,
+                amount_usd=amount_usd,
+                issued_at_ms=self._clock(),
+            )
+            self.path.parent.mkdir(parents=True, exist_ok=True)
+            with self.path.open("a", encoding="utf-8") as fh:
+                fh.write(json.dumps(receipt.as_dict(), ensure_ascii=False, allow_nan=False) + "\n")
+            self._seen[ref] = receipt
+            return receipt
 
 
 Transport = Callable[[str, str, dict[str, Any] | None], dict[str, Any]]
@@ -103,12 +123,16 @@ class HttpBilling:
         self._transport = transport or _urllib_transport
 
     def charge(self, amount_usd: float, ref: str) -> Receipt:
+        _validate_charge(amount_usd, ref)
         data = self._transport("POST", self.url, {"amount_usd": amount_usd, "ref": ref})
+        returned_amount = float(data.get("amount_usd", amount_usd))
+        if data.get("ref", ref) != ref or returned_amount != amount_usd:
+            raise ValueError("外部计费收据的 reference 或金额与请求不符")
         return Receipt(
             receipt_id=str(data.get("receipt_id", f"http-{ref}")),
             provider=str(data.get("provider", self.name)),
             ref=ref,
-            amount_usd=float(data.get("amount_usd", amount_usd)),
+            amount_usd=returned_amount,
             issued_at_ms=int(data.get("issued_at_ms", int(time.time() * 1000))),
         )
 
@@ -120,19 +144,30 @@ class BillingLedger:
         self.ledger = ledger
         self.provider = provider
         self.receipts: dict[str, Receipt] = {}
+        self._ref_owners: dict[str, str] = {}
+        self._lock = RLock()
 
     def settle(
         self, lease_id: str, actual: BudgetVector, key: str | None = None
     ) -> tuple[BudgetVector, Receipt | None]:
-        settled = self.ledger.settle(lease_id, actual, key=key)
-        ref = key or lease_id
-        if ref in self.receipts:
-            return settled, self.receipts[ref]
-        if actual.usd <= 0:
-            return settled, None
-        receipt = self.provider.charge(actual.usd, ref)
-        self.receipts[ref] = receipt
-        return settled, receipt
+        with self._lock:
+            settled = self.ledger.settle(lease_id, actual, key=key)
+            # Ref remains stable even when the same lease is retried with a
+            # different key or through a new BillingLedger over this Ledger.
+            ref = self.ledger.settlement_reference(lease_id)
+            owner = self._ref_owners.get(ref)
+            if owner is not None and owner != lease_id:
+                raise IdempotencyConflict("外部计费 reference 已用于不同租约")
+            self._ref_owners[ref] = lease_id
+            if ref in self.receipts:
+                return settled, self.receipts[ref]
+            if settled.usd <= 0:
+                return settled, None
+            receipt = self.provider.charge(settled.usd, ref)
+            if receipt.ref != ref or receipt.amount_usd != settled.usd:
+                raise ValueError("外部计费收据与本次结算不一致")
+            self.receipts[ref] = receipt
+            return settled, receipt
 
 
 __all__ = [

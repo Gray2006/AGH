@@ -168,6 +168,37 @@ def test_packaged_kb_matches_docs_copy() -> None:
     if not (packaged.exists() and source.exists()):
         pytest.skip("两份文件不齐")
     assert packaged.read_bytes() == source.read_bytes(), (
-        "agh/data/kb-real.jsonl 与 docs/kb-real.jsonl 不一致。"
-        "改了知识库要同步复制一份到 agh/data/。"
+        "agh/data/kb-real.jsonl 与 docs/kb-real.jsonl 不一致。改了知识库要同步复制一份到 agh/data/。"
     )
+
+
+def test_adaptive_read_counts_and_legacy_foreground_contract():
+    payload = json.loads(
+        _call("tools/call", {"name": "agh_read", "arguments": {"material": SAMPLE, "rounds": 2, "adaptive": True}})[
+            "result"
+        ]["content"][0]["text"]
+    )
+    assert payload["mode"] == "adaptive"
+    assert 1 <= payload["attempted_reads"] <= 2
+    assert payload["reads"] + payload["failed_reads"] == payload["attempted_reads"]
+    assert "all_foreground" in payload
+    assert "converged" in payload
+
+
+def test_learning_result_exposes_evidence_status_and_final_currency():
+    payload = json.loads(
+        _call(
+            "tools/call",
+            {"name": "agh_learn", "arguments": {"material": SAMPLE, "max_rounds": 1, "refresh_final": True}},
+        )["result"]["content"][0]["text"]
+    )
+    assert "final_is_current" in payload
+    assert payload["verified"] == []
+    assert payload["read_passes"] <= 2
+    assert payload["retrieval_calls"] <= 1
+    assert payload["verification_scope"] == "local_retrieved_context_not_verified_facts"
+
+
+@pytest.mark.parametrize("name,args", [("agh_read", {"adaptive": "yes"}), ("agh_learn", {"refresh_final": 1})])
+def test_optional_booleans_are_strict(name, args):
+    assert _call("tools/call", {"name": name, "arguments": {"material": SAMPLE, **args}})["result"]["isError"]

@@ -27,8 +27,15 @@ A gestalt hive reads the same problem from independent perspectives such as prox
 - **Auditable governance**: signed provenance, preauthorized budgets, hash-chained event logs, replay and risk-tiered controls record the basis and cost of decisions.
 - **Extensible integration**: Python SDK, CLI, MCP and model adapters let external applications use AGH and let AGH call models.
 
-> **Current published version:** [PyPI 5.14.0](https://pypi.org/project/agh-gestalt/5.14.0/). AGH remains an experimental research architecture: rule-based cells and governance are implemented, but general quality gains from multi-perspective reasoning and real models remain unproven. The 6.0 direction is under development and requires independent validation.
-> [Architecture and experiments](docs/gestalt-hive.md) · [Evidence and limitations](docs/what-it-proves.md).
+> Status: v5.16.0 (development candidate). The chain and the rule-based cells (zero tokens) are implemented and tested; an exploratory real-model pilot is available, but **general quality gains remain unproven**. Numbers and method: [docs/gestalt-hive.md](docs/gestalt-hive.md). Evidence and negative results: [docs/what-it-proves.md](docs/what-it-proves.md).
+
+> **Versioning**: as of 2026-12-27, the latest [PyPI release is 5.14.0](https://pypi.org/project/agh-gestalt/5.14.0/).
+> v5.16.0 is an unpublished source candidate; only new mechanisms or corpora bump the version.
+> Installing the published wheel does not install the candidate changes.
+
+> New: adaptive views bounded by observable alerts and read budgets, evidence-aware learning with explicit verification, conflict and retraction, strictly grounded structure and signed envelopes, and paired token-accounted model evaluation. See the [5.16.0 iteration report](docs/cognitive-516.md) and [6.0.0 acceptance roadmap](docs/roadmap-6.md). Previous [portable evidence and usage governance](docs/portable-receipts.md) remains included.
+
+> Core reliability: budget idempotency, streaming audit verification, defensive MCP handling and bounded retrieval tokenization cache. See the [optimization report (Chinese)](docs/reliability-optimization.md).
 
 ```
 Material (full, not sharded)
@@ -54,7 +61,7 @@ Hash-chained events + budget ledger + pure-function arbitration + bit-exact L1 r
 ## 30-second tour
 
 ```bash
-pip install agh-gestalt          # Install the published PyPI release
+pip install agh-gestalt          # install the published version
 pip install git+https://github.com/Gray2006/AGH   # latest from source
 agh quickstart
 ```
@@ -63,6 +70,15 @@ No API key, no code, no tokens. It runs three mock calls, flags one of them as w
 replays it, exports failure samples, and then shows how to wire in your own code.
 
 Output lands in `./agh-quickstart/`: `run.jsonl` (the audit log) and `failures.json`.
+
+## Toward 6.0.0: two autonomous decision routes
+
+Development work adds one-agent multi-perspective decisions and a mother hive that
+autonomously plans separate child assignments, verifies evidence, aggregates results and decides.
+Human veto, override and takeover remain optional; no default manual aggregation.
+See [architecture and validation](docs/decision6.md). The new `agh.decision` API and
+`agh decision-demo --route mother` (zero-token fixture) demonstrate the mechanism,
+not a verified 6.0.0 release. Real-model holdout evaluation is still underway.
 
 ## Hive chain: three readings compared
 
@@ -528,9 +544,7 @@ Run lint and the full suite before committing. After changing frozen config, reb
 
 ### Upgrading from PyPI 3.8.0 to 5.14.0
 
-The last published release on PyPI was **3.8.0**; 4.x and 5.x were never shipped.
-5.14.0 is the first release since then. The version number jumps two majors, but the
-change is **purely additive with no breaking changes**:
+PyPI published **5.14.0** on 2026-12-20. The table below records the historical migration from 3.8.0:
 
 | Check | Result |
 |---|---|

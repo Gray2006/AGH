@@ -35,7 +35,18 @@ jobs:
           pip install vulture
           python -m vulture agh --min-confidence 80
       - name: Unit tests
-        run: python -m pytest --cov=agh --cov-report=term --cov-fail-under=88
+        run: python -m pytest --cov=agh --cov-report=term --cov-fail-under=88 --junitxml=unit-results.xml
+      - name: Summarize failed test names
+        if: failure()
+        shell: python
+        run: |
+          from pathlib import Path
+          import xml.etree.ElementTree as ET
+          if Path("unit-results.xml").exists():
+              for case in ET.parse("unit-results.xml").iter("testcase"):
+                  if case.find("failure") is not None or case.find("error") is not None:
+                      name = case.get("name", "").split("[")[0]
+                      print("::error::" + case.get("classname", "") + "." + name)
       - name: Run M0 demo
         run: python -m agh
 
@@ -52,7 +63,18 @@ jobs:
       - name: Lint
         run: python -m ruff check .
       - name: Unit tests
-        run: python -m pytest --cov=agh --cov-report=term --cov-fail-under=88
+        run: python -m pytest --cov=agh --cov-report=term --cov-fail-under=88 --junitxml=unit-results.xml
+      - name: Summarize failed test names
+        if: failure()
+        shell: python
+        run: |
+          from pathlib import Path
+          import xml.etree.ElementTree as ET
+          if Path("unit-results.xml").exists():
+              for case in ET.parse("unit-results.xml").iter("testcase"):
+                  if case.find("failure") is not None or case.find("error") is not None:
+                      name = case.get("name", "").split("[")[0]
+                      print("::error::" + case.get("classname", "") + "." + name)
       - name: Run M0 demo
         run: python -m agh
 

@@ -1,0 +1,1311 @@
+{
+  "schema": "agh.decision6-tool-records/1",
+  "corpus_sha256": "5e72018dfa086f5f5454311ad591d391bbc14d517e2192d3e1aaeb68780c6d53",
+  "kind": "actual_local_execution_capture_with_deterministic_verifier_not_model_quality",
+  "summary": {
+    "single": {
+      "cases": 32,
+      "correct": 32,
+      "missing_exact": 32,
+      "conflict_exact": 32,
+      "complete_scans": 32,
+      "model_tokens": 0,
+      "verifier_probes": 344,
+      "independent_rechecks": 78,
+      "mother_replay": 0
+    },
+    "mother": {
+      "cases": 32,
+      "correct": 32,
+      "missing_exact": 32,
+      "conflict_exact": 32,
+      "complete_scans": 32,
+      "model_tokens": 0,
+      "verifier_probes": 344,
+      "independent_rechecks": 78,
+      "mother_replay": 32
+    }
+  },
+  "rows": [
+    {
+      "case_id": "D6R-001",
+      "route": "single",
+      "domain": "python",
+      "decision": "b",
+      "expected_decision": "b",
+      "correct": true,
+      "missing": [],
+      "expected_missing": [],
+      "conflicts": [],
+      "expected_conflicts": [],
+      "coverage_complete": true,
+      "probes": 16,
+      "rechecks": 4,
+      "unresolved": [],
+      "model_tokens": 0,
+      "mother_replay": null
+    },
+    {
+      "case_id": "D6R-001",
+      "route": "mother",
+      "domain": "python",
+      "decision": "b",
+      "expected_decision": "b",
+      "correct": true,
+      "missing": [],
+      "expected_missing": [],
+      "conflicts": [],
+      "expected_conflicts": [],
+      "coverage_complete": true,
+      "probes": 16,
+      "rechecks": 4,
+      "unresolved": [],
+      "model_tokens": 0,
+      "mother_replay": true
+    },
+    {
+      "case_id": "D6R-002",
+      "route": "single",
+      "domain": "python",
+      "decision": "a",
+      "expected_decision": "a",
+      "correct": true,
+      "missing": [],
+      "expected_missing": [],
+      "conflicts": [],
+      "expected_conflicts": [],
+      "coverage_complete": true,
+      "probes": 8,
+      "rechecks": 2,
+      "unresolved": [],
+      "model_tokens": 0,
+      "mother_replay": null
+    },
+    {
+      "case_id": "D6R-002",
+      "route": "mother",
+      "domain": "python",
+      "decision": "a",
+      "expected_decision": "a",
+      "correct": true,
+      "missing": [],
+      "expected_missing": [],
+      "conflicts": [],
+      "expected_conflicts": [],
+      "coverage_complete": true,
+      "probes": 8,
+      "rechecks": 2,
+      "unresolved": [],
+      "model_tokens": 0,
+      "mother_replay": true
+    },
+    {
+      "case_id": "D6R-003",
+      "route": "single",
+      "domain": "python",
+      "decision": "b",
+      "expected_decision": "b",
+      "correct": true,
+      "missing": [],
+      "expected_missing": [],
+      "conflicts": [],
+      "expected_conflicts": [],
+      "coverage_complete": true,
+      "probes": 8,
+      "rechecks": 2,
+      "unresolved": [],
+      "model_tokens": 0,
+      "mother_replay": null
+    },
+    {
+      "case_id": "D6R-003",
+      "route": "mother",
+      "domain": "python",
+      "decision": "b",
+      "expected_decision": "b",
+      "correct": true,
+      "missing": [],
+      "expected_missing": [],
+      "conflicts": [],
+      "expected_conflicts": [],
+      "coverage_complete": true,
+      "probes": 8,
+      "rechecks": 2,
+      "unresolved": [],
+      "model_tokens": 0,
+      "mother_replay": true
+    },
+    {
+      "case_id": "D6R-004",
+      "route": "single",
+      "domain": "python",
+      "decision": "a",
+      "expected_decision": "a",
+      "correct": true,
+      "missing": [],
+      "expected_missing": [],
+      "conflicts": [],
+      "expected_conflicts": [],
+      "coverage_complete": true,
+      "probes": 8,
+      "rechecks": 2,
+      "unresolved": [],
+      "model_tokens": 0,
+      "mother_replay": null
+    },
+    {
+      "case_id": "D6R-004",
+      "route": "mother",
+      "domain": "python",
+      "decision": "a",
+      "expected_decision": "a",
+      "correct": true,
+      "missing": [],
+      "expected_missing": [],
+      "conflicts": [],
+      "expected_conflicts": [],
+      "coverage_complete": true,
+      "probes": 8,
+      "rechecks": 2,
+      "unresolved": [],
+      "model_tokens": 0,
+      "mother_replay": true
+    },
+    {
+      "case_id": "D6R-005",
+      "route": "single",
+      "domain": "python",
+      "decision": null,
+      "expected_decision": null,
+      "correct": true,
+      "missing": [
+        "b:c1"
+      ],
+      "expected_missing": [
+        "b:c1"
+      ],
+      "conflicts": [],
+      "expected_conflicts": [],
+      "coverage_complete": true,
+      "probes": 8,
+      "rechecks": 1,
+      "unresolved": [],
+      "model_tokens": 0,
+      "mother_replay": null
+    },
+    {
+      "case_id": "D6R-005",
+      "route": "mother",
+      "domain": "python",
+      "decision": null,
+      "expected_decision": null,
+      "correct": true,
+      "missing": [
+        "b:c1"
+      ],
+      "expected_missing": [
+        "b:c1"
+      ],
+      "conflicts": [],
+      "expected_conflicts": [],
+      "coverage_complete": true,
+      "probes": 8,
+      "rechecks": 1,
+      "unresolved": [],
+      "model_tokens": 0,
+      "mother_replay": true
+    },
+    {
+      "case_id": "D6R-006",
+      "route": "single",
+      "domain": "python",
+      "decision": null,
+      "expected_decision": null,
+      "correct": true,
+      "missing": [
+        "b:c1"
+      ],
+      "expected_missing": [
+        "b:c1"
+      ],
+      "conflicts": [],
+      "expected_conflicts": [],
+      "coverage_complete": true,
+      "probes": 8,
+      "rechecks": 1,
+      "unresolved": [],
+      "model_tokens": 0,
+      "mother_replay": null
+    },
+    {
+      "case_id": "D6R-006",
+      "route": "mother",
+      "domain": "python",
+      "decision": null,
+      "expected_decision": null,
+      "correct": true,
+      "missing": [
+        "b:c1"
+      ],
+      "expected_missing": [
+        "b:c1"
+      ],
+      "conflicts": [],
+      "expected_conflicts": [],
+      "coverage_complete": true,
+      "probes": 8,
+      "rechecks": 1,
+      "unresolved": [],
+      "model_tokens": 0,
+      "mother_replay": true
+    },
+    {
+      "case_id": "D6R-007",
+      "route": "single",
+      "domain": "python",
+      "decision": null,
+      "expected_decision": null,
+      "correct": true,
+      "missing": [],
+      "expected_missing": [],
+      "conflicts": [
+        "a:c1"
+      ],
+      "expected_conflicts": [
+        "a:c1"
+      ],
+      "coverage_complete": true,
+      "probes": 12,
+      "rechecks": 3,
+      "unresolved": [],
+      "model_tokens": 0,
+      "mother_replay": null
+    },
+    {
+      "case_id": "D6R-007",
+      "route": "mother",
+      "domain": "python",
+      "decision": null,
+      "expected_decision": null,
+      "correct": true,
+      "missing": [],
+      "expected_missing": [],
+      "conflicts": [
+        "a:c1"
+      ],
+      "expected_conflicts": [
+        "a:c1"
+      ],
+      "coverage_complete": true,
+      "probes": 12,
+      "rechecks": 3,
+      "unresolved": [],
+      "model_tokens": 0,
+      "mother_replay": true
+    },
+    {
+      "case_id": "D6R-008",
+      "route": "single",
+      "domain": "python",
+      "decision": null,
+      "expected_decision": null,
+      "correct": true,
+      "missing": [],
+      "expected_missing": [],
+      "conflicts": [
+        "a:c1"
+      ],
+      "expected_conflicts": [
+        "a:c1"
+      ],
+      "coverage_complete": true,
+      "probes": 12,
+      "rechecks": 3,
+      "unresolved": [],
+      "model_tokens": 0,
+      "mother_replay": null
+    },
+    {
+      "case_id": "D6R-008",
+      "route": "mother",
+      "domain": "python",
+      "decision": null,
+      "expected_decision": null,
+      "correct": true,
+      "missing": [],
+      "expected_missing": [],
+      "conflicts": [
+        "a:c1"
+      ],
+      "expected_conflicts": [
+        "a:c1"
+      ],
+      "coverage_complete": true,
+      "probes": 12,
+      "rechecks": 3,
+      "unresolved": [],
+      "model_tokens": 0,
+      "mother_replay": true
+    },
+    {
+      "case_id": "D6R-009",
+      "route": "single",
+      "domain": "sqlite",
+      "decision": "b",
+      "expected_decision": "b",
+      "correct": true,
+      "missing": [],
+      "expected_missing": [],
+      "conflicts": [],
+      "expected_conflicts": [],
+      "coverage_complete": true,
+      "probes": 8,
+      "rechecks": 2,
+      "unresolved": [],
+      "model_tokens": 0,
+      "mother_replay": null
+    },
+    {
+      "case_id": "D6R-009",
+      "route": "mother",
+      "domain": "sqlite",
+      "decision": "b",
+      "expected_decision": "b",
+      "correct": true,
+      "missing": [],
+      "expected_missing": [],
+      "conflicts": [],
+      "expected_conflicts": [],
+      "coverage_complete": true,
+      "probes": 8,
+      "rechecks": 2,
+      "unresolved": [],
+      "model_tokens": 0,
+      "mother_replay": true
+    },
+    {
+      "case_id": "D6R-010",
+      "route": "single",
+      "domain": "sqlite",
+      "decision": "a",
+      "expected_decision": "a",
+      "correct": true,
+      "missing": [],
+      "expected_missing": [],
+      "conflicts": [],
+      "expected_conflicts": [],
+      "coverage_complete": true,
+      "probes": 16,
+      "rechecks": 4,
+      "unresolved": [],
+      "model_tokens": 0,
+      "mother_replay": null
+    },
+    {
+      "case_id": "D6R-010",
+      "route": "mother",
+      "domain": "sqlite",
+      "decision": "a",
+      "expected_decision": "a",
+      "correct": true,
+      "missing": [],
+      "expected_missing": [],
+      "conflicts": [],
+      "expected_conflicts": [],
+      "coverage_complete": true,
+      "probes": 16,
+      "rechecks": 4,
+      "unresolved": [],
+      "model_tokens": 0,
+      "mother_replay": true
+    },
+    {
+      "case_id": "D6R-011",
+      "route": "single",
+      "domain": "sqlite",
+      "decision": "b",
+      "expected_decision": "b",
+      "correct": true,
+      "missing": [],
+      "expected_missing": [],
+      "conflicts": [],
+      "expected_conflicts": [],
+      "coverage_complete": true,
+      "probes": 8,
+      "rechecks": 2,
+      "unresolved": [],
+      "model_tokens": 0,
+      "mother_replay": null
+    },
+    {
+      "case_id": "D6R-011",
+      "route": "mother",
+      "domain": "sqlite",
+      "decision": "b",
+      "expected_decision": "b",
+      "correct": true,
+      "missing": [],
+      "expected_missing": [],
+      "conflicts": [],
+      "expected_conflicts": [],
+      "coverage_complete": true,
+      "probes": 8,
+      "rechecks": 2,
+      "unresolved": [],
+      "model_tokens": 0,
+      "mother_replay": true
+    },
+    {
+      "case_id": "D6R-012",
+      "route": "single",
+      "domain": "sqlite",
+      "decision": "a",
+      "expected_decision": "a",
+      "correct": true,
+      "missing": [],
+      "expected_missing": [],
+      "conflicts": [],
+      "expected_conflicts": [],
+      "coverage_complete": true,
+      "probes": 8,
+      "rechecks": 2,
+      "unresolved": [],
+      "model_tokens": 0,
+      "mother_replay": null
+    },
+    {
+      "case_id": "D6R-012",
+      "route": "mother",
+      "domain": "sqlite",
+      "decision": "a",
+      "expected_decision": "a",
+      "correct": true,
+      "missing": [],
+      "expected_missing": [],
+      "conflicts": [],
+      "expected_conflicts": [],
+      "coverage_complete": true,
+      "probes": 8,
+      "rechecks": 2,
+      "unresolved": [],
+      "model_tokens": 0,
+      "mother_replay": true
+    },
+    {
+      "case_id": "D6R-013",
+      "route": "single",
+      "domain": "sqlite",
+      "decision": null,
+      "expected_decision": null,
+      "correct": true,
+      "missing": [
+        "b:c1"
+      ],
+      "expected_missing": [
+        "b:c1"
+      ],
+      "conflicts": [],
+      "expected_conflicts": [],
+      "coverage_complete": true,
+      "probes": 8,
+      "rechecks": 1,
+      "unresolved": [],
+      "model_tokens": 0,
+      "mother_replay": null
+    },
+    {
+      "case_id": "D6R-013",
+      "route": "mother",
+      "domain": "sqlite",
+      "decision": null,
+      "expected_decision": null,
+      "correct": true,
+      "missing": [
+        "b:c1"
+      ],
+      "expected_missing": [
+        "b:c1"
+      ],
+      "conflicts": [],
+      "expected_conflicts": [],
+      "coverage_complete": true,
+      "probes": 8,
+      "rechecks": 1,
+      "unresolved": [],
+      "model_tokens": 0,
+      "mother_replay": true
+    },
+    {
+      "case_id": "D6R-014",
+      "route": "single",
+      "domain": "sqlite",
+      "decision": null,
+      "expected_decision": null,
+      "correct": true,
+      "missing": [
+        "b:c1"
+      ],
+      "expected_missing": [
+        "b:c1"
+      ],
+      "conflicts": [],
+      "expected_conflicts": [],
+      "coverage_complete": true,
+      "probes": 8,
+      "rechecks": 1,
+      "unresolved": [],
+      "model_tokens": 0,
+      "mother_replay": null
+    },
+    {
+      "case_id": "D6R-014",
+      "route": "mother",
+      "domain": "sqlite",
+      "decision": null,
+      "expected_decision": null,
+      "correct": true,
+      "missing": [
+        "b:c1"
+      ],
+      "expected_missing": [
+        "b:c1"
+      ],
+      "conflicts": [],
+      "expected_conflicts": [],
+      "coverage_complete": true,
+      "probes": 8,
+      "rechecks": 1,
+      "unresolved": [],
+      "model_tokens": 0,
+      "mother_replay": true
+    },
+    {
+      "case_id": "D6R-015",
+      "route": "single",
+      "domain": "sqlite",
+      "decision": null,
+      "expected_decision": null,
+      "correct": true,
+      "missing": [],
+      "expected_missing": [],
+      "conflicts": [
+        "a:c1"
+      ],
+      "expected_conflicts": [
+        "a:c1"
+      ],
+      "coverage_complete": true,
+      "probes": 12,
+      "rechecks": 3,
+      "unresolved": [],
+      "model_tokens": 0,
+      "mother_replay": null
+    },
+    {
+      "case_id": "D6R-015",
+      "route": "mother",
+      "domain": "sqlite",
+      "decision": null,
+      "expected_decision": null,
+      "correct": true,
+      "missing": [],
+      "expected_missing": [],
+      "conflicts": [
+        "a:c1"
+      ],
+      "expected_conflicts": [
+        "a:c1"
+      ],
+      "coverage_complete": true,
+      "probes": 12,
+      "rechecks": 3,
+      "unresolved": [],
+      "model_tokens": 0,
+      "mother_replay": true
+    },
+    {
+      "case_id": "D6R-016",
+      "route": "single",
+      "domain": "sqlite",
+      "decision": null,
+      "expected_decision": null,
+      "correct": true,
+      "missing": [],
+      "expected_missing": [],
+      "conflicts": [
+        "a:c1"
+      ],
+      "expected_conflicts": [
+        "a:c1"
+      ],
+      "coverage_complete": true,
+      "probes": 12,
+      "rechecks": 3,
+      "unresolved": [],
+      "model_tokens": 0,
+      "mother_replay": null
+    },
+    {
+      "case_id": "D6R-016",
+      "route": "mother",
+      "domain": "sqlite",
+      "decision": null,
+      "expected_decision": null,
+      "correct": true,
+      "missing": [],
+      "expected_missing": [],
+      "conflicts": [
+        "a:c1"
+      ],
+      "expected_conflicts": [
+        "a:c1"
+      ],
+      "coverage_complete": true,
+      "probes": 12,
+      "rechecks": 3,
+      "unresolved": [],
+      "model_tokens": 0,
+      "mother_replay": true
+    },
+    {
+      "case_id": "D6R-017",
+      "route": "single",
+      "domain": "git",
+      "decision": "b",
+      "expected_decision": "b",
+      "correct": true,
+      "missing": [],
+      "expected_missing": [],
+      "conflicts": [],
+      "expected_conflicts": [],
+      "coverage_complete": true,
+      "probes": 16,
+      "rechecks": 4,
+      "unresolved": [],
+      "model_tokens": 0,
+      "mother_replay": null
+    },
+    {
+      "case_id": "D6R-017",
+      "route": "mother",
+      "domain": "git",
+      "decision": "b",
+      "expected_decision": "b",
+      "correct": true,
+      "missing": [],
+      "expected_missing": [],
+      "conflicts": [],
+      "expected_conflicts": [],
+      "coverage_complete": true,
+      "probes": 16,
+      "rechecks": 4,
+      "unresolved": [],
+      "model_tokens": 0,
+      "mother_replay": true
+    },
+    {
+      "case_id": "D6R-018",
+      "route": "single",
+      "domain": "git",
+      "decision": "a",
+      "expected_decision": "a",
+      "correct": true,
+      "missing": [],
+      "expected_missing": [],
+      "conflicts": [],
+      "expected_conflicts": [],
+      "coverage_complete": true,
+      "probes": 16,
+      "rechecks": 4,
+      "unresolved": [],
+      "model_tokens": 0,
+      "mother_replay": null
+    },
+    {
+      "case_id": "D6R-018",
+      "route": "mother",
+      "domain": "git",
+      "decision": "a",
+      "expected_decision": "a",
+      "correct": true,
+      "missing": [],
+      "expected_missing": [],
+      "conflicts": [],
+      "expected_conflicts": [],
+      "coverage_complete": true,
+      "probes": 16,
+      "rechecks": 4,
+      "unresolved": [],
+      "model_tokens": 0,
+      "mother_replay": true
+    },
+    {
+      "case_id": "D6R-019",
+      "route": "single",
+      "domain": "git",
+      "decision": "a",
+      "expected_decision": "a",
+      "correct": true,
+      "missing": [],
+      "expected_missing": [],
+      "conflicts": [],
+      "expected_conflicts": [],
+      "coverage_complete": true,
+      "probes": 16,
+      "rechecks": 4,
+      "unresolved": [],
+      "model_tokens": 0,
+      "mother_replay": null
+    },
+    {
+      "case_id": "D6R-019",
+      "route": "mother",
+      "domain": "git",
+      "decision": "a",
+      "expected_decision": "a",
+      "correct": true,
+      "missing": [],
+      "expected_missing": [],
+      "conflicts": [],
+      "expected_conflicts": [],
+      "coverage_complete": true,
+      "probes": 16,
+      "rechecks": 4,
+      "unresolved": [],
+      "model_tokens": 0,
+      "mother_replay": true
+    },
+    {
+      "case_id": "D6R-020",
+      "route": "single",
+      "domain": "git",
+      "decision": "b",
+      "expected_decision": "b",
+      "correct": true,
+      "missing": [],
+      "expected_missing": [],
+      "conflicts": [],
+      "expected_conflicts": [],
+      "coverage_complete": true,
+      "probes": 8,
+      "rechecks": 2,
+      "unresolved": [],
+      "model_tokens": 0,
+      "mother_replay": null
+    },
+    {
+      "case_id": "D6R-020",
+      "route": "mother",
+      "domain": "git",
+      "decision": "b",
+      "expected_decision": "b",
+      "correct": true,
+      "missing": [],
+      "expected_missing": [],
+      "conflicts": [],
+      "expected_conflicts": [],
+      "coverage_complete": true,
+      "probes": 8,
+      "rechecks": 2,
+      "unresolved": [],
+      "model_tokens": 0,
+      "mother_replay": true
+    },
+    {
+      "case_id": "D6R-021",
+      "route": "single",
+      "domain": "git",
+      "decision": null,
+      "expected_decision": null,
+      "correct": true,
+      "missing": [
+        "b:c1"
+      ],
+      "expected_missing": [
+        "b:c1"
+      ],
+      "conflicts": [],
+      "expected_conflicts": [],
+      "coverage_complete": true,
+      "probes": 8,
+      "rechecks": 1,
+      "unresolved": [],
+      "model_tokens": 0,
+      "mother_replay": null
+    },
+    {
+      "case_id": "D6R-021",
+      "route": "mother",
+      "domain": "git",
+      "decision": null,
+      "expected_decision": null,
+      "correct": true,
+      "missing": [
+        "b:c1"
+      ],
+      "expected_missing": [
+        "b:c1"
+      ],
+      "conflicts": [],
+      "expected_conflicts": [],
+      "coverage_complete": true,
+      "probes": 8,
+      "rechecks": 1,
+      "unresolved": [],
+      "model_tokens": 0,
+      "mother_replay": true
+    },
+    {
+      "case_id": "D6R-022",
+      "route": "single",
+      "domain": "git",
+      "decision": null,
+      "expected_decision": null,
+      "correct": true,
+      "missing": [
+        "b:c1"
+      ],
+      "expected_missing": [
+        "b:c1"
+      ],
+      "conflicts": [],
+      "expected_conflicts": [],
+      "coverage_complete": true,
+      "probes": 8,
+      "rechecks": 1,
+      "unresolved": [],
+      "model_tokens": 0,
+      "mother_replay": null
+    },
+    {
+      "case_id": "D6R-022",
+      "route": "mother",
+      "domain": "git",
+      "decision": null,
+      "expected_decision": null,
+      "correct": true,
+      "missing": [
+        "b:c1"
+      ],
+      "expected_missing": [
+        "b:c1"
+      ],
+      "conflicts": [],
+      "expected_conflicts": [],
+      "coverage_complete": true,
+      "probes": 8,
+      "rechecks": 1,
+      "unresolved": [],
+      "model_tokens": 0,
+      "mother_replay": true
+    },
+    {
+      "case_id": "D6R-023",
+      "route": "single",
+      "domain": "git",
+      "decision": null,
+      "expected_decision": null,
+      "correct": true,
+      "missing": [],
+      "expected_missing": [],
+      "conflicts": [
+        "a:c1"
+      ],
+      "expected_conflicts": [
+        "a:c1"
+      ],
+      "coverage_complete": true,
+      "probes": 12,
+      "rechecks": 3,
+      "unresolved": [],
+      "model_tokens": 0,
+      "mother_replay": null
+    },
+    {
+      "case_id": "D6R-023",
+      "route": "mother",
+      "domain": "git",
+      "decision": null,
+      "expected_decision": null,
+      "correct": true,
+      "missing": [],
+      "expected_missing": [],
+      "conflicts": [
+        "a:c1"
+      ],
+      "expected_conflicts": [
+        "a:c1"
+      ],
+      "coverage_complete": true,
+      "probes": 12,
+      "rechecks": 3,
+      "unresolved": [],
+      "model_tokens": 0,
+      "mother_replay": true
+    },
+    {
+      "case_id": "D6R-024",
+      "route": "single",
+      "domain": "git",
+      "decision": null,
+      "expected_decision": null,
+      "correct": true,
+      "missing": [],
+      "expected_missing": [],
+      "conflicts": [
+        "a:c1"
+      ],
+      "expected_conflicts": [
+        "a:c1"
+      ],
+      "coverage_complete": true,
+      "probes": 12,
+      "rechecks": 3,
+      "unresolved": [],
+      "model_tokens": 0,
+      "mother_replay": null
+    },
+    {
+      "case_id": "D6R-024",
+      "route": "mother",
+      "domain": "git",
+      "decision": null,
+      "expected_decision": null,
+      "correct": true,
+      "missing": [],
+      "expected_missing": [],
+      "conflicts": [
+        "a:c1"
+      ],
+      "expected_conflicts": [
+        "a:c1"
+      ],
+      "coverage_complete": true,
+      "probes": 12,
+      "rechecks": 3,
+      "unresolved": [],
+      "model_tokens": 0,
+      "mother_replay": true
+    },
+    {
+      "case_id": "D6R-025",
+      "route": "single",
+      "domain": "http",
+      "decision": "b",
+      "expected_decision": "b",
+      "correct": true,
+      "missing": [],
+      "expected_missing": [],
+      "conflicts": [],
+      "expected_conflicts": [],
+      "coverage_complete": true,
+      "probes": 8,
+      "rechecks": 2,
+      "unresolved": [],
+      "model_tokens": 0,
+      "mother_replay": null
+    },
+    {
+      "case_id": "D6R-025",
+      "route": "mother",
+      "domain": "http",
+      "decision": "b",
+      "expected_decision": "b",
+      "correct": true,
+      "missing": [],
+      "expected_missing": [],
+      "conflicts": [],
+      "expected_conflicts": [],
+      "coverage_complete": true,
+      "probes": 8,
+      "rechecks": 2,
+      "unresolved": [],
+      "model_tokens": 0,
+      "mother_replay": true
+    },
+    {
+      "case_id": "D6R-026",
+      "route": "single",
+      "domain": "http",
+      "decision": "a",
+      "expected_decision": "a",
+      "correct": true,
+      "missing": [],
+      "expected_missing": [],
+      "conflicts": [],
+      "expected_conflicts": [],
+      "coverage_complete": true,
+      "probes": 16,
+      "rechecks": 4,
+      "unresolved": [],
+      "model_tokens": 0,
+      "mother_replay": null
+    },
+    {
+      "case_id": "D6R-026",
+      "route": "mother",
+      "domain": "http",
+      "decision": "a",
+      "expected_decision": "a",
+      "correct": true,
+      "missing": [],
+      "expected_missing": [],
+      "conflicts": [],
+      "expected_conflicts": [],
+      "coverage_complete": true,
+      "probes": 16,
+      "rechecks": 4,
+      "unresolved": [],
+      "model_tokens": 0,
+      "mother_replay": true
+    },
+    {
+      "case_id": "D6R-027",
+      "route": "single",
+      "domain": "http",
+      "decision": "b",
+      "expected_decision": "b",
+      "correct": true,
+      "missing": [],
+      "expected_missing": [],
+      "conflicts": [],
+      "expected_conflicts": [],
+      "coverage_complete": true,
+      "probes": 16,
+      "rechecks": 4,
+      "unresolved": [],
+      "model_tokens": 0,
+      "mother_replay": null
+    },
+    {
+      "case_id": "D6R-027",
+      "route": "mother",
+      "domain": "http",
+      "decision": "b",
+      "expected_decision": "b",
+      "correct": true,
+      "missing": [],
+      "expected_missing": [],
+      "conflicts": [],
+      "expected_conflicts": [],
+      "coverage_complete": true,
+      "probes": 16,
+      "rechecks": 4,
+      "unresolved": [],
+      "model_tokens": 0,
+      "mother_replay": true
+    },
+    {
+      "case_id": "D6R-028",
+      "route": "single",
+      "domain": "http",
+      "decision": "a",
+      "expected_decision": "a",
+      "correct": true,
+      "missing": [],
+      "expected_missing": [],
+      "conflicts": [],
+      "expected_conflicts": [],
+      "coverage_complete": true,
+      "probes": 8,
+      "rechecks": 2,
+      "unresolved": [],
+      "model_tokens": 0,
+      "mother_replay": null
+    },
+    {
+      "case_id": "D6R-028",
+      "route": "mother",
+      "domain": "http",
+      "decision": "a",
+      "expected_decision": "a",
+      "correct": true,
+      "missing": [],
+      "expected_missing": [],
+      "conflicts": [],
+      "expected_conflicts": [],
+      "coverage_complete": true,
+      "probes": 8,
+      "rechecks": 2,
+      "unresolved": [],
+      "model_tokens": 0,
+      "mother_replay": true
+    },
+    {
+      "case_id": "D6R-029",
+      "route": "single",
+      "domain": "http",
+      "decision": null,
+      "expected_decision": null,
+      "correct": true,
+      "missing": [
+        "b:c1"
+      ],
+      "expected_missing": [
+        "b:c1"
+      ],
+      "conflicts": [],
+      "expected_conflicts": [],
+      "coverage_complete": true,
+      "probes": 8,
+      "rechecks": 1,
+      "unresolved": [],
+      "model_tokens": 0,
+      "mother_replay": null
+    },
+    {
+      "case_id": "D6R-029",
+      "route": "mother",
+      "domain": "http",
+      "decision": null,
+      "expected_decision": null,
+      "correct": true,
+      "missing": [
+        "b:c1"
+      ],
+      "expected_missing": [
+        "b:c1"
+      ],
+      "conflicts": [],
+      "expected_conflicts": [],
+      "coverage_complete": true,
+      "probes": 8,
+      "rechecks": 1,
+      "unresolved": [],
+      "model_tokens": 0,
+      "mother_replay": true
+    },
+    {
+      "case_id": "D6R-030",
+      "route": "single",
+      "domain": "http",
+      "decision": null,
+      "expected_decision": null,
+      "correct": true,
+      "missing": [
+        "b:c1"
+      ],
+      "expected_missing": [
+        "b:c1"
+      ],
+      "conflicts": [],
+      "expected_conflicts": [],
+      "coverage_complete": true,
+      "probes": 8,
+      "rechecks": 1,
+      "unresolved": [],
+      "model_tokens": 0,
+      "mother_replay": null
+    },
+    {
+      "case_id": "D6R-030",
+      "route": "mother",
+      "domain": "http",
+      "decision": null,
+      "expected_decision": null,
+      "correct": true,
+      "missing": [
+        "b:c1"
+      ],
+      "expected_missing": [
+        "b:c1"
+      ],
+      "conflicts": [],
+      "expected_conflicts": [],
+      "coverage_complete": true,
+      "probes": 8,
+      "rechecks": 1,
+      "unresolved": [],
+      "model_tokens": 0,
+      "mother_replay": true
+    },
+    {
+      "case_id": "D6R-031",
+      "route": "single",
+      "domain": "http",
+      "decision": null,
+      "expected_decision": null,
+      "correct": true,
+      "missing": [],
+      "expected_missing": [],
+      "conflicts": [
+        "a:c1"
+      ],
+      "expected_conflicts": [
+        "a:c1"
+      ],
+      "coverage_complete": true,
+      "probes": 12,
+      "rechecks": 3,
+      "unresolved": [],
+      "model_tokens": 0,
+      "mother_replay": null
+    },
+    {
+      "case_id": "D6R-031",
+      "route": "mother",
+      "domain": "http",
+      "decision": null,
+      "expected_decision": null,
+      "correct": true,
+      "missing": [],
+      "expected_missing": [],
+      "conflicts": [
+        "a:c1"
+      ],
+      "expected_conflicts": [
+        "a:c1"
+      ],
+      "coverage_complete": true,
+      "probes": 12,
+      "rechecks": 3,
+      "unresolved": [],
+      "model_tokens": 0,
+      "mother_replay": true
+    },
+    {
+      "case_id": "D6R-032",
+      "route": "single",
+      "domain": "http",
+      "decision": null,
+      "expected_decision": null,
+      "correct": true,
+      "missing": [],
+      "expected_missing": [],
+      "conflicts": [
+        "a:c1"
+      ],
+      "expected_conflicts": [
+        "a:c1"
+      ],
+      "coverage_complete": true,
+      "probes": 12,
+      "rechecks": 3,
+      "unresolved": [],
+      "model_tokens": 0,
+      "mother_replay": null
+    },
+    {
+      "case_id": "D6R-032",
+      "route": "mother",
+      "domain": "http",
+      "decision": null,
+      "expected_decision": null,
+      "correct": true,
+      "missing": [],
+      "expected_missing": [],
+      "conflicts": [
+        "a:c1"
+      ],
+      "expected_conflicts": [
+        "a:c1"
+      ],
+      "coverage_complete": true,
+      "probes": 12,
+      "rechecks": 3,
+      "unresolved": [],
+      "model_tokens": 0,
+      "mother_replay": true
+    }
+  ]
+}

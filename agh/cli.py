@@ -494,7 +494,9 @@ def build_parser() -> argparse.ArgumentParser:
     daemon.add_argument("--model", default=None)
     daemon.add_argument("--base-url", default=None, help="自定义端点地址（中转站/Ollama/vLLM）")
     daemon.add_argument("--api-key-env", default=None)
-    daemon.add_argument("--daily-budget", type=int, default=0, help="token 预算，0 不限")
+    daemon.add_argument(
+        "--daily-budget", type=int, default=0, help="本次运行的 token 软预算，0 不限；缺失用量时停止模型调用"
+    )
     daemon.add_argument(
         "--seed-drop",
         type=float,
@@ -621,10 +623,22 @@ def build_parser() -> argparse.ArgumentParser:
     audit_export.add_argument("--out", default=None)
     audit_export.add_argument("--format", choices=["csv", "hashonly"], default="csv")
     audit_export.set_defaults(func=cmd_audit_export)
+    decision = sub.add_parser("decision-demo", help="双路线决策演示（规则夹具，零模型 Token）")
+    decision.add_argument("--route", choices=["single", "mother"], required=True)
+    decision.add_argument("--veto", action="store_true", help="演示可选人工否决")
+    decision.set_defaults(func=cmd_decision_demo)
     version = sub.add_parser("version", help="打印版本")
     version.set_defaults(func=lambda _a: print(__version__) or 0)
 
     return parser
+
+
+
+def cmd_decision_demo(args: argparse.Namespace) -> int:
+    from .decision_demo import demo
+
+    print(json.dumps(demo(args.route, human_veto=args.veto), ensure_ascii=False, indent=2))
+    return 0
 
 
 def cmd_anchor(args: argparse.Namespace) -> int:

@@ -32,6 +32,7 @@ Agent Gestalt Hierarchy · An open-source Python framework for multi-perspective
 - **双向集成**：提供 Python SDK、CLI、MCP 和模型适配器，既可让已有应用调用 AGH，也可由 AGH 在授权下调用模型。[接入指南](#两个方向的集成)
 
 > **当前发布版本：** [PyPI 5.14.0](https://pypi.org/project/agh-gestalt/5.14.0/)。AGH 仍是实验性研究架构，规则格子和治理能力已实现；多视角与真实模型的一般质量收益尚未证实。正在开发的 6.0 方向以独立验收为准。
+> **源码候选 v5.16.0** 包含可选的 [Rust 运行内核](docs/rust-runtime.md)。任务调度与日志写入需显式启用，PyPI 正式版仍沿用原有执行路径。
 > 详见 [架构与实验](docs/gestalt-hive.md) · [证据与限制](docs/what-it-proves.md)。
 
 ```

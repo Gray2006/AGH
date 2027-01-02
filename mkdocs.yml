@@ -19,6 +19,11 @@ nav:
   - Integration guide (EN): import-guide.en.md
   - 发布: release.md
   - 安全边界: security.md
+  - 核心可靠性与性能: reliability-optimization.md
+  - 证据收据与用量治理: portable-receipts.md
+  - 自适应认知与证据学习: cognitive-516.md
+  - 6.0.0 验收路线: roadmap-6.md
+  - 双路线自主决策（研发）: decision6.md
   - M0 实现: M0-implementation.md
   - NATS 验证: verification-nats.md
   - 引用核验: verification-references.md

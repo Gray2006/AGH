@@ -94,7 +94,7 @@ agh daemon --rounds 4 --benchmarks 6 --patience 2
 
 每轮：生成基准 → 分片进化 + 参数进化 → 门禁（校准回归）→ 回写冻结层并重建锚点；校准不达标自动恢复备份并回滚。连续 `patience` 轮无改进即停。
 
-- 默认只用规则变异器与本地打分，**0 token**；`--llm-mutator --provider command-code --daily-budget 30000` 开启模型变异并设 token 硬顶，用尽自动停
+- 默认只用规则变异器与本地打分，**0 token**；`--llm-mutator --provider command-code --daily-budget 30000` 开启模型变异并设本次运行已报告 token 软预算（达到限额或用量不明后停止模型调用；单次请求可能超过剩余额度）
 - `--no-write-back` 只迭代不落盘；报告带 `tokens_used`
 - 回写只碰 `arena.weights` 与 `dissent_tau`，不碰代码
 
