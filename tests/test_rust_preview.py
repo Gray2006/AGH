@@ -161,7 +161,7 @@ def test_independent_wave_validation(monkeypatch):
 def test_frame_learning_rank_and_fallback(monkeypatch):
     native = pytest.importorskip("agh_evidence")
     from agh.hive import FRAMES
-    from agh.hive_learning import FrameLearner, STRATEGIES
+    from agh.hive_learning import STRATEGIES, FrameLearner
     from agh.rust_preview import rust_runtime
 
     for strategy in STRATEGIES:
