@@ -135,3 +135,11 @@ def test_concurrent_native_log_is_replayable(tmp_path):
     assert {(e.payload["worker"], e.payload["n"]) for e in restored.entries} == {
         (i, n) for i in range(8) for n in range(50)
     }
+
+
+def test_native_schedule_wave_order_and_chain():
+    native = pytest.importorskip("agh_evidence")
+    assert native.schedule([[3], [2, 2], [], [], [1]]) == [2, 3, 0, 1, 4]
+    assert native.schedule([[]] + [[i] for i in range(9999)]) == list(range(10000))
+    with pytest.raises(ValueError):
+        native.schedule([[1], [0]])

@@ -141,35 +141,48 @@ fn schedule(dependencies: Vec<Vec<usize>>) -> PyResult<Vec<usize>> {
     if n > 65536 || dependencies.iter().map(Vec::len).sum::<usize>() > 1_048_576 {
         return Err(PyValueError::new_err("LIMIT: graph"));
     }
-    let mut edges = vec![Vec::new(); n];
+    // Compressed adjacency and one queue. Only sort the newly unlocked wave.
+    let mut offsets = vec![0usize; n + 1];
     let mut pending = Vec::with_capacity(n);
-    let mut ready = Vec::new();
+    let mut order = Vec::with_capacity(n);
     for (i, deps) in dependencies.iter().enumerate() {
         pending.push(deps.len());
         if deps.is_empty() {
-            ready.push(i);
+            order.push(i);
         }
         for &d in deps {
             if d >= n {
                 return Err(PyValueError::new_err("missing dependency"));
             }
-            edges[d].push(i);
+            offsets[d] += 1;
         }
     }
-    let mut order = Vec::with_capacity(n);
-    while !ready.is_empty() {
-        let mut next = Vec::new();
-        for i in ready {
-            order.push(i);
-            for &j in &edges[i] {
+    let mut total = 0;
+    for offset in &mut offsets {
+        total += *offset;
+        *offset = total;
+    }
+    let mut edges = vec![0; total];
+    for (i, deps) in dependencies.iter().enumerate() {
+        for &d in deps {
+            offsets[d] -= 1;
+            edges[offsets[d]] = i;
+        }
+    }
+    let mut start = 0;
+    while start < order.len() {
+        let end = order.len();
+        for pos in start..end {
+            let i = order[pos];
+            for &j in &edges[offsets[i]..offsets[i + 1]] {
                 pending[j] -= 1;
                 if pending[j] == 0 {
-                    next.push(j);
+                    order.push(j);
                 }
             }
         }
-        next.sort_unstable();
-        ready = next;
+        order[end..].sort_unstable();
+        start = end;
     }
     if order.len() != n {
         return Err(PyValueError::new_err("cyclic dependency"));
